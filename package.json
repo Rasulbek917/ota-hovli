@@ -1,0 +1,13 @@
+{
+  "name": "qishloqdan-shahargacha",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "jolt-physics": "^1.1.2",
+    "three": "^0.188.0"
+  }
+}

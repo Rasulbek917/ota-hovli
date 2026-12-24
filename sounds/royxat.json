@@ -1,0 +1,12 @@
+{
+  "qoy": ["qoy1.ogg", "qoy2.ogg", "qoy3.ogg"],
+  "qoy_qari": ["qoy2.ogg"],
+  "qozi": ["qoy3.ogg"],
+  "echki": ["echki1.ogg", "echki2.ogg", "echki3.ogg", "echki4.ogg"],
+  "uloq": ["echki5.ogg"],
+  "ot": ["ot1.ogg"],
+  "xoroz": ["xoroz1.ogg"],
+  "tovuq": ["tovuq1.ogg"],
+  "bozor": ["bozor01.mp3", "bozor02.mp3", "bozor03.mp3", "bozor04.mp3", "bozor05.mp3", "bozor06.mp3", "bozor07.mp3", "bozor08.mp3", "bozor09.mp3", "bozor10.mp3", "bozor11.mp3", "bozor12.mp3", "bozor13.mp3", "bozor14.mp3", "bozor15.mp3", "bozor16.mp3"],
+  "gaplar": {"Unda ikkitasini bering.": "bozor01.mp3", "Bugungina keldi, ko‘rib oling!": "bozor02.mp3", "Yangimi o‘zi?": "bozor03.mp3", "Keling, keling! Arzon beraman!": "bozor04.mp3", "Tandirdan uzilgan non, keling!": "bozor05.mp3", "Kechagidan qimmatlabdimi?": "bozor06.mp3", "Bugun go‘sht necha pul ekan, eshitdingizmi?": "bozor09.mp3", "Xo‘p, ismingizni yozib qo‘ydim.": "bozor10.mp3", "Ertaga sahar kelib oling.": "bozor11.mp3", "Xo‘p, xo‘p, kelavering.": "bozor13.mp3", "Aytganingizdek bo‘ladi.": "bozor14.mp3"}
+}

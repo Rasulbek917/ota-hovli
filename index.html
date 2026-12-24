@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="uz">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Ota Hovli</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+<script type="importmap">
+{ "imports": { "three": "./node_modules/three/build/three.module.js", "three/addons/": "./node_modules/three/examples/jsm/", "jolt": "./node_modules/jolt-physics/dist/jolt-physics.wasm-compat.js" } }
+</script>
+</head>
+<body>
+<canvas id="scene" aria-label="3D qishloq"></canvas>
+
+<p id="loading" role="status">Modellar yuklanmoqda… <span id="percent">0</span>%</p>
+
+<main id="story">
+  <header class="hero">
+    <h1>Ota<br>Hovli</h1>
+    <p>Otangizdan hovli va qarz qoldi. Yer chopib ekin eking, bozorda soting, qarzni uzing va boy bo‘ling.</p>
+    <div class="menu-buttons">
+      <button class="play" type="button" data-view="main" disabled>Bosh menyu</button>
+      <button class="play" type="button" data-view="fresh" disabled>Yangi o‘yin</button>
+      <button class="play" type="button" data-view="load" disabled>Yuklash</button>
+    </div>
+    <span class="hint">Qishloqni ko‘rish uchun pastga aylantiring</span>
+  </header>
+  <section class="caption">
+    <h2>Katta bozor va choyxona</h2>
+    <p>Ko‘prikdan o‘tsangiz rastalar, aravalar va choyxona. Yashik va qoplarni turtib ko‘ring.</p>
+  </section>
+  <section class="caption">
+    <h2>Otizlar, bog‘ va asalarizor</h2>
+    <p>Sharqda bug‘doy, paxta va makkajo‘xori, g‘arbda o‘rikzor, tokzor va uyalar. Atrofda tog‘lar.</p>
+  </section>
+  <section class="caption last">
+    <h2>Hovlingiz</h2>
+    <p>Uyingiz ochiq, ot egarlangan, tomorqada bug‘doy pishgan.</p>
+    <button class="play" type="button" data-view="main" disabled>Bosh menyu</button>
+  </section>
+</main>
+
+<div id="hud" hidden>
+  <div id="bubbles" aria-hidden="true"></div>
+  <p id="top"><span id="clock"></span><span id="money"></span></p>
+  <ul class="keys" id="keys">
+    <li><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> yurish, <kbd>Shift</kbd> yugurish</li>
+    <li><kbd>Bo‘sh joy</kbd> sakrash</li>
+    <li><kbd>1</kbd>–<kbd>8</kbd> asbob, <kbd>F</kbd> yoki chertish: ishlatish</li>
+    <li><kbd>E</kbd> yaqindagi ish: savdo, suv, ot, uyqu</li>
+    <li><kbd>R</kbd> urug‘ turi, <kbd>Q</kbd> ovqatlanish</li>
+    <li><kbd>X</kbd> o‘tirish, <kbd>Z</kbd> yotish</li>
+    <li><kbd>T</kbd> gaplashish yoki eshik taqillatish</li>
+    <li><kbd>B</kbd> mikrofon: ovoz bilan gaplashish</li>
+    <li>Buyruq: <kbd>T</kbd> yoki <kbd>B</kbd>: “bozorga yo‘l ko‘rsating”</li>
+    <li><kbd>G</kbd> urish: qo‘l yoki qo‘ldagi asbob bilan (odamlar javob qaytaradi)</li>
+    <li><kbd>V</kbd> odam ko‘zi bilan qarash (uyda o‘zi yoqiladi)</li>
+    <li><kbd>C</kbd> pusib yurish, <kbd>O</kbd> o‘g‘irlash</li>
+    <li><kbd>L</kbd> qarz daftari, <kbd>N</kbd> taqvim va mahalla, <kbd>P</kbd> garov to‘lash</li>
+    <li><kbd>J</kbd> vazifalar</li>
+    <li><kbd>I</kbd> xurjun, <kbd>M</kbd> xarita, <kbd>H</kbd> otni chaqirish</li>
+    <li>Otda: <kbd>Shift</kbd> chopish, <kbd>S</kbd> jilov, <kbd>C</kbd> faqat qadam</li>
+    <li>Sichqoncha: bir bosing — kursor yashirinadi, surib qaraysiz; <kbd>Esc</kbd> — kursor qaytadi; g‘ildirak: masofa</li>
+    <li><kbd>K</kbd> ro‘yxatni yashirish, <kbd>Esc</kbd> menyu va saqlash</li>
+  </ul>
+  <canvas id="map" width="190" height="190" aria-label="Kichik xarita"></canvas>
+  <canvas id="bigmap" width="900" height="900" aria-label="Katta xarita" hidden></canvas>
+  <p id="place" aria-live="polite"></p>
+  <p id="status" role="status" hidden></p>
+  <dl id="stats">
+    <div><dt>To‘qlik</dt><dd><i id="bar-food"></i></dd></div>
+    <div><dt>Suv</dt><dd><i id="bar-water"></i></dd></div>
+    <div><dt>Kuch</dt><dd><i id="bar-energy"></i></dd></div>
+    <div><dt>Salomatlik</dt><dd><i id="bar-health"></i></dd></div>
+  </dl>
+  <div id="hotbar" role="toolbar" aria-label="Asboblar"></div>
+  <p id="prompt" hidden></p>
+  <p id="toast" role="status" hidden></p>
+  <div id="fade"></div>
+  <p id="mic-state" role="status" hidden></p>
+  <section id="chat" role="dialog" aria-labelledby="chat-name" hidden>
+    <header><div><h2 id="chat-name"></h2><p id="chat-mood"></p></div><button id="chat-close" type="button">Yopish</button></header>
+    <div id="chat-acts"><button id="chat-friend" type="button">Do‘st bo‘laylik</button><button id="chat-follow" type="button">Men bilan yur</button></div>
+    <div id="chat-log" aria-live="polite"></div>
+    <p id="chat-note" hidden></p>
+    <form id="chat-form"><button id="chat-mic" type="button" title="Ovoz bilan gapirish (B)">Mikrofon</button><input id="chat-input" type="text" maxlength="300" autocomplete="off" placeholder="Xabar yozing va Enter bosing" aria-label="Xabar"><button type="submit">Yuborish</button></form>
+  </section>
+  <section id="panel" role="dialog" aria-labelledby="panel-title" hidden>
+    <header><h2 id="panel-title"></h2><button id="panel-close" type="button">Yopish</button></header>
+    <div id="panel-body"></div>
+  </section>
+</div>
+
+<script type="module" src="src/main.js"></script>
+</body>
+</html>

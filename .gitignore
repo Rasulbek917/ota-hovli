@@ -1,0 +1,18 @@
+# maxfiy: AI kalitlari, sertifikat kaliti, ichida kalit bor APK
+kalitlar.env
+*.env
+.tsert/
+*.apk
+*.keystore
+*.pem
+
+# qayta yig'iladigan va vaqtinchalik fayllar
+node_modules/
+dist/
+android/build/
+ovoz_kesh/
+models/preview/
+*.blend1
+__pycache__/
+.vercel/
+.claude/
