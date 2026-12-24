@@ -19,6 +19,8 @@ const METAL = 0.35; // sahnada aks muhiti yo'q: to'liq metall qorayib ko'rinadi
 
 const phone = matchMedia("(pointer: coarse)").matches;
 const shared = { uAlb: { value: null }, uNrm: { value: null }, uOrm: { value: null } };
+/** Daraxt tanasi haqiqiy po'stloq teksturasini shu yerdan o'qiydi. */
+export const bark = { uAlb: shared.uAlb, layer: SETS.indexOf("postloq") };
 
 const empty = new THREE.DataTexture(new Uint8Array([0]), 1, 1, THREE.RedFormat);
 empty.needsUpdate = true;
@@ -297,11 +299,20 @@ export class Ground extends THREE.MeshStandardMaterial {
         varying vec3 vBlend;`)
       .replace("#include <map_fragment>", `
         vec2 gUv = vNormalMapUv;
-        vec3 ground = texture(uAlb, vec3(gUv, ${layer("maysa")})).rgb * vec3(1.4, 1.38, 1.12);
+        // takrorlanish sezilmasin: ikkinchi namuna burilgan va yirikroq
+        vec2 gUv2 = mat2(0.8, -0.6, 0.6, 0.8) * gUv * 0.41 + 0.37;
+        vec3 sward = mix(texture(uAlb, vec3(gUv, ${layer("maysa")})).rgb, texture(uAlb, vec3(gUv2, ${layer("maysa")})).rgb, smoothstep(0.35, 0.65, wNoise(vWx.xz * 0.23)));
+        vec3 ground = sward * vec3(1.4, 1.38, 1.12);
         // fasl: bahorda yam-yashil, kech kuz va qishda qurigan
         ground = mix(vec3(dot(ground, vec3(0.33))) * vec3(1.3, 1.08, 0.72), ground * vec3(0.95, 1.05, 0.9), uGreen);
+        // o'tloq bir tekis emas: to'q beda to'plari, quruq dog'lar va yalang tuproq
+        float clover = smoothstep(0.56, 0.7, wNoise(vWx.xz * 0.34 + 19.0) * 0.65 + wNoise(vWx.xz * 1.7) * 0.35);
+        float straw = smoothstep(0.6, 0.76, wNoise(vWx.xz * 0.16 + 47.0) * 0.7 + wNoise(vWx.xz * 1.1 + 3.0) * 0.3);
+        ground = mix(ground, ground * vec3(0.6, 0.86, 0.52), clover * uGreen);
+        ground = mix(ground, vec3(dot(ground, vec3(0.33))) * vec3(1.6, 1.34, 0.8), straw * 0.65);
+        float bare = smoothstep(0.66, 0.75, wNoise(vWx.xz * 0.55 + 71.0) * 0.6 + wNoise(vWx.xz * 2.3) * 0.4);
         vec3 earth = texture(uAlb, vec3(gUv * 1.3, ${layer("tuproq")})).rgb;
-        ground = mix(ground, mix(earth, vec3(dot(earth, vec3(0.33))), 0.35) * vec3(1.45, 1.4, 1.24), vBlend.x);
+        ground = mix(ground, mix(earth, vec3(dot(earth, vec3(0.33))), 0.35) * vec3(1.45, 1.4, 1.24), max(vBlend.x, bare * 0.8 * (1.0 - vBlend.y)));
         float grain = dot(earth, vec3(0.33));
         ground = mix(ground, mix(vec3(0.36, 0.25, 0.13), vec3(grain) * vec3(2.3, 1.75, 1.05), 0.5), vBlend.z);
         // tosh teksturasi faqat tosh bor joyda o'qiladi
@@ -321,11 +332,20 @@ export class Ground extends THREE.MeshStandardMaterial {
           float scrub = smoothstep(0.62, 0.8, wNoise(vWx.xz * 0.11 + 7.0) * 0.6 + wNoise(vWx.xz * 0.9) * 0.4) * (1.0 - smoothstep(30.0, 60.0, vWx.y));
           ground = mix(ground, ground * vec3(0.5, 0.68, 0.36), scrub * high * (1.0 - vBlend.y * 0.6));
         }
+        // past-baland joylar rangda ham seziladi
+        ground *= 0.86 + 0.28 * wNoise(vWx.xz * 2.6);
         diffuseColor.rgb = ground;`)
       .replace("#include <normal_fragment_maps>", `
         vec3 mapN = texture(uNrm, vec3(gUv, mix(${layer("maysa")}, ${layer("tuproq")}, step(0.5, vBlend.x)))).xyz * 2.0 - 1.0;
         mapN.y = -mapN.y;
-        mapN.xy *= 1.0 - vBlend.z * 0.55;
+        mapN.xy *= 1.45 - vBlend.z * 0.8;
+        // mayda g'adir-budurlik: nur tushganda yer tekis ko'rinmaydi (faqat yaqinda, telefonda o'chiq)
+        ${phone ? "" : `float closeBy = 1.0 - smoothstep(18.0, 45.0, length(vViewPosition));
+        if (closeBy > 0.0) {
+          vec2 q = vWx.xz * 2.6;
+          float h = wNoise(q);
+          mapN.xy += vec2(h - wNoise(q + vec2(0.4, 0.0)), h - wNoise(q + vec2(0.0, 0.4))) * 1.5 * closeBy;
+        }`}
         normal = normalize(tbn * mapN);`);
     shader.uniforms.uGreen = weather.uGreen;
     shader.fragmentShader = shader.fragmentShader.replace("#include <common>", "#include <common>\nuniform float uGreen;");

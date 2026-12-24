@@ -4,7 +4,7 @@
 import * as THREE from "three";
 import { height, noise } from "./layout.js";
 import { nearDitch } from "./suvtarmogi.js";
-import { Surface, paint, weather } from "./material.js";
+import { Surface, paint, weather, bark } from "./material.js";
 
 const TAU = Math.PI * 2;
 const phone = matchMedia("(pointer: coarse)").matches;
@@ -59,10 +59,11 @@ const LEAVES = {
 
 function paintAtlas(spec, seed) {
   const rnd = random(seed);
-  const canvas = document.createElement("canvas");
-  canvas.width = 512;
-  canvas.height = 256;
+  const canvas = document.createElement("canvas"), fine = phone ? 1 : 2; // kompyuterda ikki baravar tiniq
+  canvas.width = 512 * fine;
+  canvas.height = 256 * fine;
   const g = canvas.getContext("2d", { willReadFrequently: true });
+  g.scale(fine, fine);
   g.fillStyle = spec.bark;
   g.fillRect(376, 0, 136, 256);
   for (let i = 0; i < 320; i++) {
@@ -75,28 +76,50 @@ function paintAtlas(spec, seed) {
   g.clip();
   g.strokeStyle = spec.bark;
   g.lineWidth = 2.5;
-  for (let i = 0; i < 8; i++) {
-    const a = (i / 8) * TAU + rnd();
+  const twigs = Array.from({ length: 9 }, (_, i) => {
+    const a = (i / 9) * TAU + rnd() * 0.5, bend = a + (rnd() - 0.5) * 1.1, len = 78 + rnd() * 36;
+    return { a, mx: 128 + Math.cos(bend) * len * 0.55, my: 128 + Math.sin(bend) * len * 0.55, ex: 128 + Math.cos(a) * len, ey: 128 + Math.sin(a) * len };
+  });
+  for (const t of twigs) {
     g.beginPath();
     g.moveTo(128, 128);
-    g.quadraticCurveTo(128 + Math.cos(a + 0.5) * 52, 128 + Math.sin(a + 0.5) * 52, 128 + Math.cos(a) * 104, 128 + Math.sin(a) * 104);
+    g.quadraticCurveTo(t.mx, t.my, t.ex, t.ey);
     g.stroke();
   }
-  for (let i = 0; i < spec.count; i++) {
-    const r = Math.sqrt(rnd()) * 108, a = rnd() * TAU;
+  const total = Math.round(spec.count * 1.15);
+  for (let i = 0; i < total; i++) {
+    // ko'pchilik barg novdada, qolgani o'rtani to'ldiradi: chetlari notekis, orasidan osmon ko'rinadi
+    let x, y, a;
+    if (rnd() < 0.78) {
+      const t = twigs[Math.floor(rnd() * twigs.length)], s = 0.18 + 0.82 * Math.sqrt(rnd()), q = 1 - s, spread = 30 * (1.15 - s * 0.6);
+      x = q * q * 128 + 2 * q * s * t.mx + s * s * t.ex + (rnd() - 0.5) * spread;
+      y = q * q * 128 + 2 * q * s * t.my + s * s * t.ey + (rnd() - 0.5) * spread;
+      a = t.a;
+    } else {
+      const r = Math.sqrt(rnd()) * 66;
+      a = rnd() * TAU;
+      x = 128 + Math.cos(a) * r;
+      y = 128 + Math.sin(a) * r;
+    }
+    const len = spec.len * (0.75 + rnd() * 0.5), wid = spec.wid * (0.75 + rnd() * 0.5), edge = len / 2 + 3;
     g.save();
-    g.translate(128 + Math.cos(a) * r, 128 + Math.sin(a) * r);
-    g.rotate(spec.droop ? Math.PI / 2 + (rnd() - 0.5) * 0.55 : a + (rnd() - 0.5) * 1.8);
-    const len = spec.len * (0.75 + rnd() * 0.5), wid = spec.wid * (0.75 + rnd() * 0.5);
+    g.translate(Math.max(edge, Math.min(256 - edge, x)), Math.max(edge, Math.min(256 - edge, y)));
+    g.rotate(spec.droop ? Math.PI / 2 + (rnd() - 0.5) * 0.55 : a + (rnd() - 0.5) * 2.2);
     // avval to'q, keyin och barglar: to'da hajmli ko'rinadi
-    const tone = Math.min(spec.colors.length - 1, Math.floor(((i / spec.count) * 0.65 + rnd() * 0.35) * spec.colors.length));
+    const tone = Math.min(spec.colors.length - 1, Math.floor(((i / total) * 0.65 + rnd() * 0.35) * spec.colors.length));
     g.fillStyle = spec.colors[tone];
     g.beginPath();
     g.moveTo(-len / 2, 0);
     g.quadraticCurveTo(0, -wid, len / 2, 0);
     g.quadraticCurveTo(0, wid, -len / 2, 0);
     g.fill();
-    g.strokeStyle = "rgba(255,255,215,.2)";
+    // yaproqning bir yarmi soyada: tekis dog' emas, haqiqiy barg
+    g.fillStyle = "rgba(0,20,0,.17)";
+    g.beginPath();
+    g.moveTo(-len / 2, 0);
+    g.quadraticCurveTo(0, wid, len / 2, 0);
+    g.fill();
+    g.strokeStyle = "rgba(255,255,215,.3)";
     g.lineWidth = 1;
     g.beginPath();
     g.moveTo(-len / 2, 0);
@@ -113,38 +136,42 @@ function paintAtlas(spec, seed) {
       g.fill();
     }
   g.restore();
-  return g.getImageData(0, 0, 512, 256).data;
+  return { data: g.getImageData(0, 0, canvas.width, canvas.height).data, width: canvas.width, height: canvas.height };
 }
 
 /** Mip qatlamlari qo'lda: uzoqdan barglar yo'qolib ketmasligi uchun alfa kuchaytiriladi. */
 function leafTexture(spec, seed) {
-  const data = new Uint8Array(paintAtlas(spec, seed));
+  const atlas = paintAtlas(spec, seed), { width, height: tall } = atlas;
+  const data = new Uint8Array(atlas.data);
   // shaffof piksellar rangi barg rangida bo'lsin (chetlari qorayib ko'rinmaydi)
   const fill = new THREE.Color(spec.colors[1]).convertLinearToSRGB();
   for (let k = 0; k < data.length; k += 4)
     if (data[k + 3] < 40) data.set([fill.r * 255, fill.g * 255, fill.b * 255], k);
-  const levels = [{ data, width: 512, height: 256 }];
-  for (let w = 512, h = 256, src = data; w > 1 || h > 1; ) {
+  const levels = [{ data, width, height: tall }];
+  for (let w = width, h = tall, src = data; w > 1 || h > 1; ) {
     const nw = Math.max(1, w >> 1), nh = Math.max(1, h >> 1), out = new Uint8Array(nw * nh * 4);
-    for (let y = 0; y < nh; y++)
+    for (let y = 0; y < nh; y++) {
+      const top = Math.min(h - 1, y * 2) * w, low = Math.min(h - 1, y * 2 + 1) * w;
       for (let x = 0; x < nw; x++) {
-        let r = 0, g = 0, b = 0, a = 0, total = 0;
-        for (const [dx, dy] of [[0, 0], [1, 0], [0, 1], [1, 1]]) {
-          const k = (Math.min(h - 1, y * 2 + dy) * w + Math.min(w - 1, x * 2 + dx)) * 4, weight = src[k + 3] + 1;
-          r += src[k] * weight; g += src[k + 1] * weight; b += src[k + 2] * weight; a += src[k + 3]; total += weight;
-        }
-        out.set([r / total, g / total, b / total, Math.min(255, (a / 4) * 1.13)], (y * nw + x) * 4);
+        const left = Math.min(w - 1, x * 2), right = Math.min(w - 1, x * 2 + 1);
+        const p = (top + left) * 4, q = (top + right) * 4, s = (low + left) * 4, t = (low + right) * 4;
+        const wp = src[p + 3] + 1, wq = src[q + 3] + 1, ws = src[s + 3] + 1, wt = src[t + 3] + 1, total = wp + wq + ws + wt, o = (y * nw + x) * 4;
+        out[o] = (src[p] * wp + src[q] * wq + src[s] * ws + src[t] * wt) / total;
+        out[o + 1] = (src[p + 1] * wp + src[q + 1] * wq + src[s + 1] * ws + src[t + 1] * wt) / total;
+        out[o + 2] = (src[p + 2] * wp + src[q + 2] * wq + src[s + 2] * ws + src[t + 2] * wt) / total;
+        out[o + 3] = Math.min(255, (wp + wq + ws + wt - 4) * 0.2825); // o'rtacha alfa * 1.13
       }
+    }
     levels.push({ data: out, width: nw, height: nh });
     w = nw; h = nh; src = out;
   }
-  const texture = new THREE.DataTexture(data, 512, 256);
+  const texture = new THREE.DataTexture(data, width, tall);
   texture.mipmaps = levels;
   texture.generateMipmaps = false;
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.magFilter = THREE.LinearFilter;
   texture.minFilter = THREE.LinearMipmapLinearFilter;
-  texture.anisotropy = 2;
+  texture.anisotropy = phone ? 2 : 4;
   texture.needsUpdate = true;
   return texture;
 }
@@ -180,7 +207,7 @@ const SPECIES = {
   gujum: { trunk: [2.0, 0.25, 0.2], crown: [3.9, 2.45, 1.8], cards: 220, size: 0.84, branches: 7 },
   tol: { trunk: [2.1, 0.22, 0.7], crown: [3.7, 2.05, 1.3], cards: 100, size: 0.66, hang: true, branches: 6 },
   jida: { trunk: [1.1, 0.17, 1.1], crown: [2.5, 1.75, 1.25], cards: 100, size: 0.78 },
-  terak: { trunk: [1.7, 0.16, 0.12], crown: [4.3, 0.82, 2.9], cards: 140, size: 0.66, leader: 6.3, branches: 3 },
+  terak: { trunk: [1.7, 0.17, 0.12], crown: [4.3, 0.98, 2.9], cards: 215, size: 0.68, leader: 6.3, branches: 5 },
   saksovul: { trunk: [1.0, 0.09, 1.3], crown: [1.8, 1.3, 0.85], cards: 42, size: 0.85, stems: 3, branches: 3, far: 300 },
   yulgun: { trunk: [0.6, 0.045, 1.1], crown: [1.15, 1.05, 0.85], cards: 50, size: 0.75, stems: 4, branches: 2, far: 260 },
   yantoq: { crown: [0.24, 0.36, 0.2], cards: 8, size: 0.46, far: 0 },
@@ -227,6 +254,8 @@ function treeShape(spec, seed, far) {
   const rnd = random(seed), b = builder(), jitter = (k) => (rnd() - 0.5) * k;
   const [cy, cr, ch] = spec.crown, centre = V(0, cy, 0);
   const inside = (k) => V(jitter(2), jitter(2), jitter(2)).normalize().multiplyScalar(k);
+  const bush = spec.far === 0;
+  const clumps = []; // barg to'dalari shox va novda uchlarida: toj tabiiy, orasidan osmon ko'rinadi
   if (spec.trunk) {
     const [th, r, lean] = spec.trunk, stems = spec.stems ?? 1;
     for (let s = 0; s < (far ? 1 : stems); s++) {
@@ -234,10 +263,12 @@ function treeShape(spec, seed, far) {
       const top = V(jitter(lean), th, jitter(lean));
       if (far) { b.limb(base, top, r * 1.2, r * 0.8, 4); if (spec.leader) b.limb(top, V(0, spec.leader, 0), r * 0.8, 0.03, 4); continue; }
       const mid = base.clone().lerp(top, 0.5).add(V(jitter(lean * 0.4), 0, jitter(lean * 0.4)));
-      b.limb(base, V(base.x, 0.18, base.z), r * 1.45, r * 1.05, 7);
-      b.limb(V(base.x, 0.18, base.z), mid, r * 1.05, r * 0.82, 7);
-      b.limb(mid, top, r * 0.82, r * 0.66, 7);
-      if (spec.leader) b.limb(top, V(0, spec.leader, 0), r * 0.66, 0.02, 6);
+      // ildiz bo'g'zi keng, tana yuqoriga ingichkalashadi
+      b.limb(base, V(base.x, 0.14, base.z), r * 1.75, r * 1.22, 9);
+      b.limb(V(base.x, 0.14, base.z), V(base.x, 0.4, base.z), r * 1.22, r * 1.02, 9);
+      b.limb(V(base.x, 0.4, base.z), mid, r * 1.02, r * 0.84, 9);
+      b.limb(mid, top, r * 0.84, r * 0.68, 9);
+      if (spec.leader) b.limb(top, V(0, spec.leader, 0), r * 0.68, 0.02, 7);
       const count = spec.branches ?? 5;
       for (let i = 0; i < count; i++) {
         const a = (i / count) * TAU + rnd(), reach = 0.45 + rnd() * 0.4;
@@ -247,20 +278,46 @@ function treeShape(spec, seed, far) {
         const bend = from.clone().lerp(tip, 0.55).add(V(jitter(0.3), 0.25 + jitter(0.3), jitter(0.3)));
         b.limb(from, bend, r * 0.45, r * 0.24, 5);
         b.limb(bend, tip, r * 0.24, 0.015, 4);
+        clumps.push(tip);
+        for (let k = 0; k < 2; k++) {
+          const fork = bend.clone().lerp(tip, 0.2 + rnd() * 0.5), end = fork.clone().add(inside(cr * (0.28 + rnd() * 0.3)));
+          end.y += 0.2;
+          b.limb(fork, end, r * 0.13, 0.008, 3);
+          clumps.push(end);
+        }
       }
     }
   }
-  const full = Math.round(spec.cards * (phone ? 0.75 : 1)), big = spec.far === 0;
-  const count = far ? Math.max(7, Math.round(spec.cards / 7)) : full;
-  const size = far ? spec.size * 2.25 : spec.size * (phone && !big ? 1.12 : 1);
+  const big = bush, dense = !far && !bush && !!spec.trunk;
+  const count = far ? Math.max(7, Math.round(spec.cards / 7)) : Math.round(spec.cards * (dense ? (phone ? 1 : 1.35) : phone ? 0.75 : 1));
+  // zich tojda barg to'dalari maydaroq: ekranga tushadigan yuza deyarli o'zgarmaydi
+  const size = far ? spec.size * 2.25 : spec.size * (dense ? (phone ? 0.9 : 0.82) : phone && !big ? 1.12 : 1);
+  if (dense) {
+    const want = Math.max(clumps.length, Math.round(count / 8));
+    while (clumps.length < want) {
+      const d = inside(1), k = 0.45 + 0.5 * Math.sqrt(rnd());
+      clumps.push(V(d.x * cr * k, d.y * ch * k, d.z * cr * k).add(centre));
+    }
+  }
+  const radius = spec.leader ? cr * 0.6 : Math.min(cr, ch) * 0.33;
   for (let i = 0; i < count; i++) {
-    const k = Math.pow(rnd(), 0.38), dir = inside(1);
-    const at = V(dir.x * cr, dir.y * ch, dir.z * cr).multiplyScalar(k * (far ? 0.72 : 1)).add(centre);
-    const turn = new THREE.Quaternion().setFromEuler(new THREE.Euler(jitter(spec.hang ? 0.35 : 1.7), rnd() * TAU, jitter(spec.hang ? 0.2 : 1.3), "YXZ"));
-    const normal = dir.clone();
+    let at, normal, shade;
+    if (dense) {
+      const d = inside(1), k = Math.sqrt(rnd());
+      at = clumps[i % clumps.length].clone().add(V(d.x * radius * k, d.y * radius * 0.75 * k, d.z * radius * k));
+      const q = V((at.x - centre.x) / cr, (at.y - centre.y) / ch, (at.z - centre.z) / cr), depth = Math.min(1, q.length());
+      normal = q.normalize().multiplyScalar(0.62).addScaledVector(d, 0.38);
+      // ichkaridagi va pastki barglar soyada
+      shade = (0.46 + 0.54 * depth) * (0.76 + 0.24 * THREE.MathUtils.clamp(q.y * 0.5 + d.y * 0.6 + 0.6, 0, 1));
+    } else {
+      const k = Math.pow(rnd(), 0.38), dir = inside(1);
+      at = V(dir.x * cr, dir.y * ch, dir.z * cr).multiplyScalar(k * (far ? 0.72 : 1)).add(centre);
+      normal = dir.clone();
+      shade = (0.55 + 0.45 * k) * (0.8 + 0.2 * THREE.MathUtils.clamp(dir.y + 0.6, 0, 1));
+    }
     normal.y += 0.45;
     normal.normalize();
-    const shade = (0.55 + 0.45 * k) * (0.8 + 0.2 * THREE.MathUtils.clamp(dir.y + 0.6, 0, 1));
+    const turn = new THREE.Quaternion().setFromEuler(new THREE.Euler(jitter(spec.hang ? 0.35 : 1.7), rnd() * TAU, jitter(spec.hang ? 0.2 : 1.3), "YXZ"));
     const w = size * (0.75 + rnd() * 0.5);
     if (spec.hang && !far) at.y -= rnd() * 0.45;
     b.card(at, w, spec.hang ? w * 1.9 : w, turn, normal, shade);
@@ -269,9 +326,12 @@ function treeShape(spec, seed, far) {
 }
 
 const kits = new Map(), leafMaterials = new Map();
+export let leafMs = 0; // barg teksturalariga ketgan vaqt (sinov uchun)
 function leafMaterial(name) {
   if (!leafMaterials.has(name)) {
+    const began = performance.now();
     const map = leafTexture(LEAVES[name], name.length * 97 + name.charCodeAt(0));
+    leafMs += performance.now() - began;
     const material = new THREE.MeshLambertMaterial({ map, color: 0xc4c2b8, alphaTest: 0.45, side: THREE.DoubleSide, vertexColors: true });
     const bush = !SPECIES[name] || SPECIES[name].far === 0;
     leafMaterials.set(name, seasonal(sway(material, bush ? 0.03 : 0.006, bush ? "bush" : "tree", !bush), name));
@@ -288,6 +348,7 @@ function seasonal(material, name) {
   const bush = !SPECIES[name] || SPECIES[name].far === 0, keep = KEEPS[name] ?? (bush ? 0.12 : 0);
   const bloom = { value: new THREE.Color(BLOOM[name] ?? 0) }, has = BLOOM[name] ? "1.0" : "0.0";
   const uniforms = { uLeaf: weather.uLeaf, uYellow: weather.uYellow, uBlossom: weather.uBlossom, uSnow: weather.uSnow };
+  const trunk = !bush; // butaning poyasi ingichka: tekstura sezilmaydi
   const sunlight = { uSunDir: quyosh.dir, uSunTint: quyosh.color, uSunDay: quyosh.day };
   const fall = (shader) => {
     Object.assign(shader.uniforms, uniforms);
@@ -313,9 +374,9 @@ function seasonal(material, name) {
   material.onBeforeCompile = (shader) => {
     before(shader);
     fall(shader);
-    Object.assign(shader.uniforms, sunlight, { uBloom: bloom });
+    Object.assign(shader.uniforms, sunlight, { uBloom: bloom, uAlb: bark.uAlb });
     shader.fragmentShader = shader.fragmentShader
-      .replace("#include <common>", "#include <common>\nuniform float uYellow, uBlossom, uSnow, uSunDay;\nuniform vec3 uBloom, uSunDir, uSunTint;\nvarying float vCard;\nvarying float vUp;")
+      .replace("#include <common>", "#include <common>\nuniform float uYellow, uBlossom, uSnow, uSunDay;\nuniform vec3 uBloom, uSunDir, uSunTint;\nuniform highp sampler2DArray uAlb;\nvarying float vCard;\nvarying float vUp;")
       .replace("#include <emissivemap_fragment>", `#include <emissivemap_fragment>
         float through = max(dot(-normalize(vViewPosition), normalize((viewMatrix * vec4(uSunDir, 0.0)).xyz)), 0.0);
         if (vCard >= 0.0) totalEmissiveRadiance += diffuseColor.rgb * uSunTint * through * through * 0.7 * uSunDay;`)
@@ -327,13 +388,17 @@ function seasonal(material, name) {
           light = dot(diffuseColor.rgb, vec3(0.3, 0.6, 0.1));
           if (fract(vCard * 7.31) < uYellow) diffuseColor.rgb = light * mix(vec3(3.4, 2.0, 0.25), vec3(2.9, 0.95, 0.15), step(0.6, fract(vCard * 13.7)) * ${name === "terak" || name === "tol" ? "0.0" : "1.0"});
           if (${has} > 0.5 && fract(vCard * 3.77) < uBlossom * 0.72) diffuseColor.rgb = uBloom * (0.3 + light * 2.2);
-        }
+        }${trunk ? ` else {
+          // tana: haqiqiy po'stloq yoriqlari (o'rtacha yorqinligi 0.106), rangi daraxt turiga qarab
+          vec3 skin = texture(uAlb, vec3((vMapUv.x - 0.76) * 8.7, vMapUv.y * 3.2, ${bark.layer}.0)).rgb;
+          diffuseColor.rgb *= clamp(dot(skin, vec3(0.33)) * 9.4, 0.4, 1.9);
+        }` : ""}
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.82, 0.85, 0.9), uSnow * smoothstep(0.25, 0.85, vUp) * 0.92);`);
   };
   material.userData.depth = new THREE.MeshDepthMaterial({ map: material.map, alphaTest: material.alphaTest, side: THREE.DoubleSide });
   material.userData.depth.onBeforeCompile = fall;
   material.userData.depth.customProgramCacheKey = () => `leaf-depth-${keep}-${has}`;
-  material.customProgramCacheKey = () => `leaf-${name}`;
+  material.customProgramCacheKey = () => `leaf-${name}-${trunk}`;
   return material;
 }
 
@@ -530,7 +595,10 @@ export function buildGrass(scene, { blocked, near, lush, trodden }) {
     scene.add(mesh);
     return { mesh, base, placed: new Array(total).fill("") };
   };
-  const tufts = layer(bladeShape(5, { blades: 8, tall: 0.27, width: 0.011, spread: 0.13, lean: 0.55 }), grassMaterial(0.11, "grass"), phone ? 2000 : 3600);
+  const tufts = layer(bladeShape(5, { blades: 8, tall: 0.27, width: 0.011, spread: 0.13, lean: 0.55 }), grassMaterial(0.11, "grass"), phone ? 2300 : 5000);
+  const weeds = layer(bladeShape(13, { blades: 7, tall: 0.13, width: 0.042, spread: 0.05, lean: 1.15 }), tufts.mesh.material, phone ? 260 : 620);
+  const clumps = layer(bladeShape(17, { blades: 16, tall: 0.52, width: 0.009, spread: 0.11, lean: 0.34 }), tufts.mesh.material, phone ? 90 : 210);
+  const straw = [0xb8a262, 0xa48f52, 0x8f8446, 0x9c9a54].map((c) => new THREE.Color(c));
   const flowers = layer(bladeShape(9, { blades: 5, tall: 0.22, width: 0.005, spread: 0.13, lean: 0.3, petal: 0.026 }), grassMaterial(0.1, "flower", true), phone ? 180 : 420);
   const stone = new THREE.MeshLambertMaterial({ flatShading: true });
   stone.onBeforeCompile = (shader) => {
@@ -545,7 +613,7 @@ export function buildGrass(scene, { blocked, near, lush, trodden }) {
   const dummy = new THREE.Object3D(), last = new THREE.Vector2(1e9, 0);
 
   const fill = (part, focus, force, flowery) => {
-    const loose = part === pebbles;
+    const loose = part === pebbles, weed = part === weeds, tall = part === clumps;
     part.base.forEach(([bx, bz, turn, s, pick], i) => {
       const gx = Math.round((focus.x - bx) / span), gz = Math.round((focus.z - bz) / span);
       const tile = `${gx},${gz}`;
@@ -556,6 +624,8 @@ export function buildGrass(scene, { blocked, near, lush, trodden }) {
       const thick = noise(x / 5.5, z / 5.5) * 0.55 + noise(x / 21 + 9, z / 21) * 0.45;
       let size = s;
       if (blocked(x, z)) size = 0;
+      else if (weed) size = !hard && y < 6 && noise(x / 6 + 31, z / 6) > (wet ? 0.42 : 0.54) ? s : 0;
+      else if (tall) size = !hard && !wet && y < 8 && noise(x / 9 + 5, z / 9 + 61) > 0.6 ? s : 0;
       else if (loose) size = !wet && pick < (hard ? 0.85 : 0.45) ? 0.25 + (pick * 7.3 % 1) ** 3 * 2.2 : 0;
       else if (flowery) size = noise(x / 8 + 40, z / 8) > (wet ? 0.56 : 0.68) && !hard && y < 8 ? s : 0;
       else if (!wet) {
@@ -567,7 +637,7 @@ export function buildGrass(scene, { blocked, near, lush, trodden }) {
       dummy.scale.setScalar(size);
       dummy.updateMatrix();
       part.mesh.setMatrixAt(i, dummy.matrix);
-      const list = loose ? grit : flowery ? bloom : wet || noise(x / 41 + 3, z / 41) < 0.47 ? colors.green : colors.dry;
+      const list = tall ? straw : loose ? grit : flowery ? bloom : wet || noise(x / 41 + 3, z / 41) < 0.47 ? colors.green : colors.dry;
       part.mesh.setColorAt(i, list[Math.floor((flowery ? noise(x / 11, z / 11 + 7) : pick) * list.length) % list.length]);
     });
     part.mesh.instanceMatrix.needsUpdate = true;
@@ -580,6 +650,8 @@ export function buildGrass(scene, { blocked, near, lush, trodden }) {
     near(focus.x, focus.z, span);
     fill(tufts, focus, force, false);
     fill(pebbles, focus, force, false);
+    fill(weeds, focus, force, false);
+    fill(clumps, focus, force, false);
     fill(flowers, focus, force, true);
   };
 }
