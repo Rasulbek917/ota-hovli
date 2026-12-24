@@ -16,6 +16,7 @@ from mathutils import Matrix, Vector, noise
 import build_village as v
 from build_village import PI, blob, box, lathe, tube
 from build_village2 import ear, feather, on, organic
+import asos
 import materials
 from materials import M
 
@@ -62,6 +63,21 @@ def rigid(parts, bones, name):
     return [skin(ob, bones, [name]) for ob in parts]
 
 
+def wrinkle(ob, depth, folds=()):
+    """Mato burmasi: sirt notekis, bukiladigan joyda (folds: balandlik, kenglik) ko'ndalang taramlar."""
+    ob.data.update()
+    moves = []
+    for vert in ob.data.vertices:
+        co = vert.co
+        d = noise.noise(Vector((co.x * 34, co.y * 34, co.z * 13))) * depth
+        for z, wide in folds:
+            d += math.sin(co.z * 210 + co.x * 60 + co.y * 40) * depth * 0.9 * math.exp(-((co.z - z) / wide) ** 2)
+        moves.append(vert.normal * d)
+    for vert, move in zip(ob.data.vertices, moves):
+        vert.co += move
+    return ob
+
+
 # ---------------------------------------------------------------- odam
 def skirt(bones, length=0.38, open_front=True, flare=1.0):
     """Chopon yoki koylak etagi: son suyaklariga ergashadi."""
@@ -75,7 +91,7 @@ def skirt(bones, length=0.38, open_front=True, flare=1.0):
         for k in range(seg + 1):
             gap = 0.09 + 0.2 * t if open_front else 0.0
             a = -PI / 2 + gap + (2 * PI - 2 * gap) * k / seg
-            fold = 1 + 0.035 * t * math.sin(a * 11)
+            fold = 1 + 0.06 * t * math.sin(a * 11 + 2.2 * math.sin(a * 3)) + 0.025 * t * math.sin(a * 23)
             rx, ry = (0.172 + 0.028 * t * flare) * fold, (0.134 + 0.04 * t * flare) * fold
             row.append(bm.verts.new((rx * math.cos(a), ry * math.sin(a), z)))
         grid.append(row)
@@ -99,20 +115,13 @@ def skirt(bones, length=0.38, open_front=True, flare=1.0):
     return ob
 
 
-# ---------------------------------------------------------------- bosh: bitta sirtda shakllangan
+# ---------------------------------------------------------------- bosh: haqiqiy odam asosi (asos.py)
 YC = 0.004  # bosh o'qining y o'rni (old tomon -Y)
-# (balandlik, yarim en, oldga chuqurlik, orqaga chuqurlik)
-BOSH = [(1.576, .026, .040, .012), (1.592, .035, .073, .022), (1.606, .049, .087, .040), (1.624, .059, .090, .058),
-        (1.642, .066, .091, .074), (1.662, .071, .090, .088), (1.682, .074, .088, .097), (1.702, .075, .086, .103),
-        (1.722, .076, .092, .106), (1.745, .077, .092, .105), (1.768, .073, .085, .100), (1.788, .064, .070, .087),
-        (1.804, .048, .050, .065), (1.814, .029, .029, .039), (1.819, .004, .004, .004)]
+BODY = None  # hozir yasalayotgan jins uchun asos
 
 
 def _span(a, b, step):
     return [a + step * i for i in range(int(round((b - a) / step)) + 1)]
-
-
-ZS = _span(1.576, 1.596, 0.004) + _span(1.600, 1.728, 0.0022)[:-1] + _span(1.728, 1.806, 0.0065) + [1.813, 1.819]
 
 
 def interp(v, pts):
@@ -128,61 +137,14 @@ def gauss(v, c, s):
     return math.exp(-((v - c) / s) ** 2)
 
 
-def profile(z):
-    """Jadval orasini silliq (Catmull-Rom) to'ldiradi: chiziqli bo'lsa boshda qovurg'alar ko'rinadi."""
-    if z <= BOSH[0][0]:
-        return BOSH[0][1:]
-    if z >= BOSH[-1][0]:
-        return BOSH[-1][1:]
-    k = next(i for i in range(len(BOSH) - 1) if BOSH[i + 1][0] >= z)
-    p0, p1, p2, p3 = BOSH[max(k - 1, 0)], BOSH[k], BOSH[k + 1], BOSH[min(k + 2, len(BOSH) - 1)]
-    h = p2[0] - p1[0]
-    t = (z - p1[0]) / h
-    t2, t3 = t * t, t * t * t
-    out = []
-    for c in (1, 2, 3):
-        m1 = (p2[c] - p0[c]) / (p2[0] - p0[0]) * h
-        m2 = (p3[c] - p1[c]) / (p3[0] - p1[0]) * h
-        out.append((2 * t3 - 3 * t2 + 1) * p1[c] + (t3 - 2 * t2 + t) * m1 + (-2 * t3 + 3 * t2) * p2[c] + (t3 - t2) * m2)
-    return out
-
-
-def sculpt(x, z, female):
-    """Yuz relyefi: oldga (+) yoki ichkariga (-) surilish."""
-    ax = abs(x)
-    d = -(0.0095 if female else 0.011) * gauss(ax, 0.031, 0.0145) * gauss(z, 1.700, 0.0095)  # ko'z kosasi
-    d += (0.002 if female else 0.0042) * gauss(z, 1.720, 0.0065) * math.exp(-(x / 0.055) ** 4)  # qosh suyagi
-    burun = interp(z, [(1.652, 0), (1.657, .005), (1.663, .018), (1.669, .022), (1.680, .0165), (1.695, .010), (1.710, .0055), (1.723, 0)])
-    eni = interp(z, [(1.66, .0095), (1.68, .0068), (1.71, .0056)])
-    d += burun * (0.84 if female else 1.0) * math.exp(-(x / eni) ** 2)
-    d += 0.0075 * gauss(ax, 0.0115, 0.0055) * gauss(z, 1.664, 0.0048)  # burun katagi
-    d -= 0.0012 * gauss(x, 0, 0.003) * gauss(z, 1.650, 0.005)
-    lab = 1.15 if female else 1.0
-    d += 0.0045 * lab * gauss(z, 1.6425, 0.0035) * math.exp(-(x / 0.022) ** 4)
-    d -= 0.004 * gauss(z, 1.6365, 0.0018) * math.exp(-(x / 0.024) ** 6)
-    d += 0.0048 * lab * gauss(z, 1.6308, 0.004) * math.exp(-(x / 0.017) ** 4)
-    d -= 0.003 * gauss(z, 1.6205, 0.0045) * gauss(x, 0, 0.02)
-    d += (0.003 if female else 0.0055) * gauss(z, 1.604, 0.010) * gauss(x, 0, 0.024)  # iyak
-    d += 0.0035 * gauss(ax, 0.05, 0.016) * gauss(z, 1.678, 0.012)  # yonoq
-    d -= 0.002 * gauss(ax, 0.027, 0.004) * gauss(z, 1.6362, 0.004)  # lab burchagi
-    return d
-
-
 def head_point(th, z, female, lift=0.0, detail=True):
-    """th: burchak (0 = yuz o'rtasi), z: balandlik, lift: sirtdan ko'tarish."""
-    a, f, b = profile(z)
-    if female:
-        a *= 1 - 0.07 * max(0.0, min(1.0, (1.67 - z) / 0.06))  # jag' torroq
-    a *= 1.02
-    s, c = math.sin(th), math.cos(th)
-    n = 2.35 if c > 0 else 2.0
-    x = a * math.copysign(abs(s) ** (2 / n), s)
-    y = -math.copysign(abs(c) ** (2 / n), c) * (f if c > 0 else b)
-    if detail and c > 0:
-        y -= sculpt(x, z, female) * min(1.0, c / 0.6)
-    p = Vector((x, YC + y, z))
+    """th: burchak (0 = yuz o'rtasi), z: balandlik, lift: sirtdan ko'tarish. Bosh sirtiga tashqaridan nur."""
+    out = Vector((math.sin(th), -math.cos(th), 0))
+    axis = Vector((0, YC, z))
+    found = BODY.hit(axis + out * 0.35, -out)
+    p = found[0] if found else axis.copy()
     if lift:
-        p += (p - Vector((0, YC, max(1.665, min(1.735, z))))).normalized() * lift
+        p = p + (p - Vector((0, YC, max(1.665, min(1.735, z))))).normalized() * lift
     return p
 
 
@@ -201,55 +163,6 @@ def mesh_object(bm, name):
     bpy.context.scene.collection.objects.link(ob)
     ob["bosh"] = True
     return ob
-
-
-def head_skin(female):
-    """Bosh terisi."""
-    n = 120
-    ths = angles(n, 0.5)
-    bm = bmesh.new()
-    rings = [[bm.verts.new(head_point(th, z, female)) for th in ths] for z in ZS]
-    for a, b in zip(rings, rings[1:]):
-        for k in range(n):
-            bm.faces.new((a[k], a[(k + 1) % n], b[(k + 1) % n], b[k]))
-    bm.faces.new(rings[0][::-1])
-    bm.faces.new(rings[-1])
-    return M("teri", mesh_object(bm, "bosh"))
-
-
-def surf_xz(x, z, female, lift):
-    """Yuz sirtida berilgan x va balandlikdagi nuqta."""
-    a = profile(z)[0] * 1.02 * (1 - 0.07 * max(0.0, min(1.0, (1.67 - z) / 0.06)) if female else 1.02 / 1.02)
-    th = math.asin(min(1.0, (abs(x) / a) ** (2.35 / 2)))
-    return head_point(math.copysign(th, x), z, female, lift)
-
-
-def patch(mat, name, female, lift, xs, low, high, rows):
-    """Yuzga yopishgan yupqa bo'lak (lab, soqol soyasi): cheti tekis chiziq bo'ladi."""
-    bm = bmesh.new()
-    grid = [[bm.verts.new(surf_xz(x, low(x) + (max(high(x), low(x)) - low(x)) * j / rows, female, lift)) for j in range(rows + 1)] for x in xs]
-    for a, b in zip(grid, grid[1:]):
-        for j in range(rows):
-            bm.faces.new((a[j], b[j], b[j + 1], a[j + 1]))
-    return M(mat, mesh_object(bm, name))
-
-
-def lips(female, lift):
-    w = 0.0235
-    xs = _span(-w, w, w / 12)
-    u = lambda x: max(0.0, 1 - (x / w) ** 2)
-    cupid = lambda x: 0.0014 * (gauss(abs(x), 0.006, 0.004) - gauss(x, 0, 0.003))
-    parts = [patch("lab", "lab_past", female, lift, xs, lambda x: 1.6364 - 0.0096 * u(x) ** 0.8, lambda x: 1.6362, 6),
-             patch("lab", "lab_tepa", female, lift, xs, lambda x: 1.6366, lambda x: 1.6366 + (0.0068 + cupid(x)) * u(x) ** 0.8, 5),
-             patch("lab_ich", "ogiz", female, lift + 0.0004, xs, lambda x: 1.6364 - 0.0011 * u(x) ** 0.5, lambda x: 1.6364 + 0.0008 * u(x) ** 0.5, 1)]
-    return parts
-
-
-def stubble(female):
-    """Soqol soyasi (faqat qahramonda: olomon boshi soddalashtirilganda yupqa qatlam botib qoladi)."""
-    xs = _span(-0.062, 0.062, 0.124 / 40)
-    top = [(0, 1.6535), (0.024, 1.652), (0.033, 1.634), (0.05, 1.631), (0.062, 1.650)]
-    return patch("teri_soqol", "soqol", female, 0.00045, xs, lambda x: 1.596 + 9.0 * x * x, lambda x: interp(abs(x), top), 26)
 
 
 # chegara chiziqlari: (burchak gradusda, balandlik)
@@ -305,7 +218,7 @@ def cap_point(th, z, lift):
     """Do'ppi sirti: tort qirrali, tepasi bir oz baland."""
     p = head_point(th, z, False, lift, detail=False)
     k = 1 + 0.05 * (0.5 - 0.5 * math.cos(4 * th))
-    return Vector((p.x * k, YC + (p.y - YC) * k, p.z + max(0.0, p.z - 1.785) * 0.55))
+    return Vector((p.x * k, YC + (p.y - YC) * k, p.z + max(0.0, p.z - 1.79) * 0.18))
 
 
 def doppi():
@@ -351,61 +264,28 @@ def braids(torso):
     return parts
 
 
-def yuz(head, female, hero=False):
-    """Ko'z (oqi, gavhari, qorachig'i, qovoq, kiprik), qosh, quloq, erkakda mo'ylov."""
-    face = [head]
-    bpy.context.view_layer.update()
-
-    def front(x, z, lift=0.0):
-        # old tomondan to'g'ri nur: eng yaqin nuqta hamma detalni burun uchiga yig'ib qo'yardi
-        ok, loc, nor, _ = head.ray_cast(Vector((x, -0.5, z)), Vector((0, 1, 0)))
-        return loc + nor * lift if ok else on(head, (x, -0.1, z), lift)
-
-    def add(mat, ob):
-        face.append(M(mat, ob))
+def yuz(female):
+    """Bosh, ko'z, kiprik, qosh, mo'ylov."""
+    line = SOCH_AYOL if female else SOCH_ER
+    head = BODY.head(lambda x, y: interp(abs(math.degrees(math.atan2(x, YC - y))), line))
+    parts = BODY.eyes() + BODY.lashes() + BODY.brows()
+    if not female:
+        parts.append(BODY.moustache())
+    for ob in parts:
         ob["yuz"] = True
+    return [head] + parts
 
-    for part in lips(female, 0.0006 if hero else 0.0014):
-        face.append(part)
-        part["yuz"] = True
-        del part["bosh"]
-    if hero and not female:
-        face.append(stubble(female))
-        face[-1]["yuz"] = True
-        del face[-1]["bosh"]
-    for s in (-1, 1):
-        c = front(s * 0.031, 1.700) + Vector((0, 0.0086, 0))
-        add("koz_oq", blob(0.0125, c, (1.16, 0.95, 0.86), rough=0, sub=2))
-        add("koz_jigar", blob(0.0062, c + Vector((-s * 0.0008, -0.0108, 0)), (1.0, 0.4, 1.0), rough=0, sub=2))
-        add("koz", blob(0.003, c + Vector((-s * 0.0008, -0.0126, 0)), (1.0, 0.4, 1.0), rough=0, sub=1))
 
-        def lid(path, lift=0.0, dz=0.0):
-            out = []
-            for dx, z in path:
-                k = max(0.0, 1 - (dx / 0.0160) ** 2 - (z / 0.0116) ** 2)
-                out.append(c + Vector((s * dx, -0.0119 * math.sqrt(k) - 0.0006 - lift, z + dz)))
-            return out
-
-        upper = ((-0.0152, 0.0), (-0.0085, 0.0056), (0.0, 0.0076), (0.0085, 0.0061), (0.0155, 0.0012))
-        lower = ((-0.0146, -0.0006), (-0.0075, -0.0056), (0.0, -0.0069), (0.0078, -0.0056), (0.0148, 0.0))
-        add("teri", tube(lid(upper, 0.0002), [0.0012, 0.0023, 0.0027, 0.0023, 0.0012], 6))
-        add("soch", tube(lid(upper, 0.0012, -0.0019), [0.0005, 0.0009, 0.0012, 0.0011, 0.0006] if female else [0.0004, 0.0007, 0.0008, 0.0007, 0.0004], 5))
-        add("teri", tube(lid(lower), [0.001, 0.0017, 0.0019, 0.0017, 0.001], 6))
-        brow = ((0.012, 1.7195), (0.022, 1.7235), (0.036, 1.7245), (0.051, 1.7205))
-        add("soch", tube([front(s * x, z + (0.0015 if female else 0), 0.0005) for x, z in brow],
-                         [0.0015, 0.0021, 0.0018, 0.0005] if female else [0.0024, 0.0031, 0.0028, 0.0008], 6))
-        add("lab_ich", blob(0.0026, front(s * 0.0062, 1.6598, -0.0006), (1.3, 0.8, 0.55), rough=0, sub=1))
-        # quloq: gardishi va chuqurchasi
-        if female:
-            continue  # quloq ro'mol ostida
-        x = s * (profile(1.69)[0] * 1.02 + 0.0015)
-        add("teri", blob(0.019, (x, 0.018, 1.689), (0.22, 0.72, 1.18), rough=0, sub=2))
-        rim = [(x + s * 0.004, 0.018 + 0.0145 * math.cos(t), 1.691 + 0.026 * math.sin(t)) for t in (math.radians(d) for d in range(-70, 231, 30))]
-        add("teri", tube(rim, [0.002, 0.0035, 0.0042, 0.0046, 0.0048, 0.0048, 0.0046, 0.0042, 0.0038, 0.0032, 0.0025], 6))
-        if not female:
-            add("soch", tube([front(s * x, z, 0.0012) for x, z in ((0.0015, 1.6505), (0.012, 1.6492), (0.022, 1.646), (0.030, 1.6395))],
-                             [0.0027, 0.0033, 0.0025, 0.0006], 6))
-    return face
+def neck_weights(ob):
+    """Bosh qattiq, bo'yin pasti yumshoq egiladi."""
+    neck, head = ob.vertex_groups.new(name="neck"), ob.vertex_groups.new(name="head")
+    for vert in ob.data.vertices:
+        t = max(0.0, min(1.0, (vert.co.z - 1.52) / 0.05))
+        if t > 0:
+            head.add([vert.index], t, "REPLACE")
+        if t < 1:
+            neck.add([vert.index], 1 - t, "REPLACE")
+    return ob
 
 
 def human(female=False, extras=None):
@@ -437,8 +317,21 @@ def human(female=False, extras=None):
         blob(0.062, (0.075, 0.008, 1.462), (1.7, 0.9, 0.62), rough=0),  # bo'yindan yelkaga qiyalik
         blob(0.062, (-0.075, 0.008, 1.462), (1.7, 0.9, 0.62), rough=0),
     ], 0.011, 3, 0.2)
+    wrinkle(torso, 0.0042, ((1.09, 0.05),))
     parts.append(skin(M(coat, torso), bones, ["hips", "spine", "chest"]))
-    yoqa = tube([(0.064 * math.cos(a * PI / 12), 0.006 + 0.064 * math.sin(a * PI / 12), 1.497 - 0.022 * max(0.0, -math.sin(a * PI / 12))) for a in range(25)], 0.012, 8, caps=False)
+    # tik yoqa: bo'yin tubini yopadi
+    neck_r = 0.06 if female else 0.068
+    stand = tube([(0, 0.008, 1.455), (0, 0.01, 1.495), (0, 0.012, 1.525)], [neck_r + 0.03, neck_r + 0.008, neck_r - 0.002], 24, caps=False)
+    stand["yuz"] = True  # soddalashtirilmaydi: yupqa halqa parchalanib ketadi
+    parts.append(skin(M(coat, stand), bones, ["chest", "neck"]))
+    hoshiya = []  # oldi pastroq; har balandlikda yoqa sirtining ustida yuradi
+    for a in range(33):
+        s, c = math.sin(a * PI / 16), math.cos(a * PI / 16)
+        z = 1.523 - 0.028 * max(0.0, -s) ** 2
+        r = neck_r + 0.001 + 0.01 * (1.525 - z) / 0.03
+        hoshiya.append((r * c, 0.012 + r * s, z))
+    yoqa = tube(hoshiya, 0.0065, 8, caps=False)
+    yoqa["yuz"] = True
     parts.append(skin(M("mato_qora" if female else "mato_oq", yoqa), bones, ["chest", "neck"]))
     # belbog va chopon yoqasi
     belt = [tube([(0.17 * math.cos(a * PI / 16), 0.134 * math.sin(a * PI / 16), 1.04) for a in range(33)], 0.024, 8, caps=False),
@@ -474,11 +367,16 @@ def human(female=False, extras=None):
                 pieces.append(skin(sleeve, bones, ["upperarm" + side, "forearm" + side], 9))
             extras["chopon"] = M("kiyim_uzun", pieces)
 
-    # boyin va bosh
-    neck = tube([(0, 0.006, 1.47), (0, 0.004, 1.55), (0, 0, 1.63)], [0.056, 0.047, 0.048] if female else [0.066, 0.055, 0.055], 16)
-    parts.append(skin(M("teri", neck), bones, ["neck", "head"]))
-    face = yuz(head_skin(female), female, extras is not None)
+    # bosh va bo'yin
+    global BODY
+    BODY = asos.Body(female)
+    head, *face = yuz(female)
+    parts.append(neck_weights(head))
     face.append(hair(female))
+    line = SOCH_AYOL if female else SOCH_ER
+    strands = BODY.locks(lambda th, z, lift: head_point(th, z, female, lift), lambda deg: interp(deg, line))
+    strands["yuz"] = True
+    face.append(strands)
     if female:
         # romol, orqaga tushgan uchi va ikki o'rim
         face.append(scarf())
@@ -501,28 +399,25 @@ def arms_and_legs(parts, bones, coat):
     for side, s in (("L", 1), ("R", -1)):
         first = len(parts)
         arm = organic([
-            blob(0.058, (s * 0.196, 0, 1.414), rough=0),
-            tube([(s * 0.196, 0, 1.414), (s * 0.245, 0.003, 1.3), (s * 0.275, 0.005, 1.16)], [0.057, 0.054, 0.047], 16),
-            tube([(s * 0.275, 0.005, 1.16), (s * 0.29, -0.004, 1.07), (s * 0.314, -0.019, 0.91)], [0.047, 0.047, 0.035], 16),
+            tube([(s * 0.13, 0.004, 1.44), (s * 0.196, 0, 1.405), (s * 0.245, 0.003, 1.3), (s * 0.275, 0.005, 1.16)], [0.052, 0.058, 0.054, 0.049], 16),
+            tube([(s * 0.275, 0.005, 1.16), (s * 0.29, -0.004, 1.07), (s * 0.314, -0.019, 0.91)], [0.049, 0.047, 0.035], 16),
         ], 0.008, 3, 0.2)
+        wrinkle(arm, 0.0032, ((1.17, 0.05), (0.96, 0.035)))
         parts.append(skin(M(coat, arm), bones, ["upperarm" + side, "forearm" + side], 9))
         cuff = tube([(s * 0.3105, -0.017, 0.935), (s * 0.316, -0.021, 0.9)], 0.041, 16)
         parts += rigid(M("mato_sariq", [cuff]), bones, "forearm" + side)
-        hand = [blob(0.034, (s * 0.323, -0.025, 0.855), (0.62, 1.15, 1.35), rough=0)]
-        for i, (dy, length) in enumerate(((-0.026, 0.07), (-0.009, 0.08), (0.008, 0.076), (0.024, 0.062))):
-            base = Vector((s * 0.326, -0.025 + dy, 0.83))
-            hand.append(tube([base, base + Vector((s * 0.002, -0.004, -length * 0.55)), base + Vector((-s * 0.008, -0.01, -length))], [0.0095, 0.0088, 0.007], 8))
-        hand.append(tube([(s * 0.314, -0.019, 0.915), (s * 0.322, -0.025, 0.855)], 0.028, 10))
-        hand.append(tube([(s * 0.315, -0.045, 0.875), (s * 0.305, -0.072, 0.845), (s * 0.303, -0.078, 0.812)], [0.015, 0.011, 0.008], 8))
-        parts += rigid(M("teri", hand), bones, "hand" + side)
         for ob in parts[first:]:
             ob.data.transform(Matrix.Translation((s * 0.016, 0, 0)))
+        along = Vector((s * 0.035, -0.025, -0.26)).normalized()
+        hand = BODY.hand("l" if side == "L" else "r", Vector((s * 0.332, -0.021, 0.902)), along)
+        parts.append(skin(hand, bones, ["hand" + side]))
 
         leg = organic([
             blob(0.098, (s * 0.092, 0.004, 0.925), rough=0),
             tube([(s * 0.095, 0, 0.93), (s * 0.107, -0.008, 0.72), (s * 0.11, -0.012, 0.52)], [0.096, 0.08, 0.062], 18),
             tube([(s * 0.11, -0.012, 0.52), (s * 0.11, -0.002, 0.42), (s * 0.11, 0.008, 0.3)], [0.062, 0.066, 0.056], 18),
         ], 0.009, 3, 0.2)
+        wrinkle(leg, 0.003, ((0.52, 0.05), (0.4, 0.035)))
         for poly in leg.data.polygons:  # etak ostidagi son kiyim rangida, chiqib qolsa bilinmaydi
             poly.material_index = 1 if poly.center.z > 0.66 else 0
         parts.append(skin(M("mato_shim|" + coat, leg), bones, ["thigh" + side, "shin" + side], 9))
@@ -654,10 +549,11 @@ def build(name, fn, cam, views, ratio=None, extras=None):
     random.seed(name)
     bones, parts = fn()
     default = materials.DEFAULT[name]
-    groups = [[p for p in parts if not (p.get("yuz") or p.get("bosh"))], [p for p in parts if p.get("bosh")], [p for p in parts if p.get("yuz")]]
+    groups = [[p for p in parts if not (p.get("yuz") or p.get("bosh") or p.get("terisi"))], [p for p in parts if p.get("bosh")],
+              [p for p in parts if p.get("yuz")], [p for p in parts if p.get("terisi")]]
     meshes = []
     # olomon uchun yengil nusxa: bosh kamroq soddalashtiriladi, yuz qismlari o'z holicha qoladi
-    for group, keep in zip(groups, (ratio, ratio and 0.17, None)):
+    for group, keep in zip(groups, (ratio, ratio and 0.17, None, ratio and 0.42)):
         if not group:
             continue
         mesh = v.join(materials.finish(group, default), name + "_qism")
@@ -702,4 +598,5 @@ def main():
     build("ot", horse, cam, (("", (1.0, -0.55, 0.22)),))
 
 
-main()
+if __name__ == "__main__":
+    main()

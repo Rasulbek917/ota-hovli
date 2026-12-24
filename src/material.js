@@ -378,7 +378,7 @@ const base = new Surface({ roughness: 0.94, side: THREE.DoubleSide });
 const KEEP = ["position", "normal", "uv", "surf", "surf2", "skinIndex", "skinWeight"];
 
 /** GLB materiallarini vertex atributlariga aylantiradi va bo'laklarni bitta meshga birlashtiradi. */
-export function prepare(gltf) {
+export function prepare(gltf, name) {
   const groups = new Map();
   gltf.scene.traverse((node) => {
     if (!node.isMesh) return;
@@ -394,7 +394,7 @@ export function prepare(gltf) {
     fill(geometry, "surf2", [info.rough ?? 0.9, info.metal ?? 0, info.cloth ? 1 : 0]);
     if (material.name === "kiyim_qizil") geometry.userData.female = true;
     if (/^(yung|jun)_/.test(material.name)) coat(geometry, material.name);
-    if (material.name === "teri") blush(geometry);
+    if (material.name === "teri") blush(geometry, name === "odam" || name === "qishloqi");
     node.geometry = geometry;
     node.material = base;
     const link = gltf.parser.associations.get(node);
@@ -422,16 +422,19 @@ function coat(geometry, kind) {
   }
 }
 
-/** Yuz: yonoq va burunga qizillik, ko'z kosasiga soya (bir tekis niqobdek ko'rinmasin). */
-function blush(geometry) {
+/** Yuz: yonoq va burunga qizillik, ko'z kosasiga soya; erkakda olingan soqolning ko'kimtir izi. */
+function blush(geometry, male) {
   const p = geometry.attributes.position, surf = geometry.attributes.surf;
   const spot = (dx, wx, dy, wy) => Math.exp(-((dx / wx) ** 2) - (dy / wy) ** 2);
+  const soft = THREE.MathUtils.smoothstep, stubble = new THREE.Color(0x5e4a40), c = new THREE.Color();
   for (let i = 0; i < p.count; i++) {
     const x = Math.abs(p.getX(i)), y = p.getY(i);
-    if (y < 1.6 || y > 1.74 || p.getZ(i) < 0.02) continue;
+    if (y < 1.575 || y > 1.74 || p.getZ(i) < 0.02) continue;
     const red = Math.min(1, spot(x - 0.046, 0.02, y - 1.668, 0.018) + 0.7 * spot(x, 0.012, y - 1.665, 0.012));
-    const shade = 1 - 0.2 * spot(x - 0.031, 0.016, y - 1.701, 0.01);
-    surf.setXYZ(i, surf.getX(i) * shade * (1 + 0.05 * red), surf.getY(i) * shade * (1 - 0.2 * red), surf.getZ(i) * shade * (1 - 0.18 * red));
+    const shade = 1 - 0.1 * spot(x - 0.031, 0.016, y - 1.701, 0.01);
+    c.setRGB(surf.getX(i) * shade * (1 + 0.05 * red), surf.getY(i) * shade * (1 - 0.2 * red), surf.getZ(i) * shade * (1 - 0.18 * red));
+    if (male) c.lerp(stubble, 0.3 * soft(y, 1.578, 1.6) * (1 - soft(y, 1.644, 1.664)) * (1 - soft(x, 0.045, 0.068)));
+    surf.setXYZ(i, c.r, c.g, c.b);
   }
 }
 

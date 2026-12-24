@@ -80,6 +80,7 @@ export class Hero {
     hat.castShadow = true;
     source.updateWorldMatrix(true, false);
     hat.applyMatrix4(source.matrixWorld);
+    hat.position.y -= 0.016; // bosh kiyim peshonaga tegib tursin
     // bosh yashirilgan (odam ko'zi bilan qarash) paytda ham kiyim to'g'ri o'tiradi
     const head = this.rig.bones.head.node, size = head.scale.x;
     head.scale.setScalar(1);

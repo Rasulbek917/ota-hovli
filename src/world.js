@@ -39,7 +39,7 @@ export async function loadModels(names, onProgress) {
   const textures = loadSurfaces(step);
   const entries = await Promise.all(names.map(async (name) => {
     const gltf = await retry(() => loader.loadAsync(`models/glb/${name}.glb`));
-    prepare(gltf);
+    prepare(gltf, name);
     step();
     return [name, gltf.scene];
   }));
