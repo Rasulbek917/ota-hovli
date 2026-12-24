@@ -27,7 +27,7 @@ export const QUESTS = [
   { id: "echki", title: "Echki sotib oling", hint: "Chorva bozoriga boring va E bosing.", at: LIVESTOCK, now: owns("echki"), need: 1, reward: 50000 },
   { id: "sigir", title: "Sigir sotib oling", hint: "Sigir har kuni sut beradi. Chorva bozoridan oling.", at: LIVESTOCK, now: owns("sigir"), need: 1, reward: 100000 },
   { id: "gosht", title: "Go‘sht savdosi qiling", hint: "Molni so‘yishxonaga yetaklang, qassobga topshiring, go‘shtni sotuvchining “Sotish” bo‘limida soting.", at: { x: 52, z: 20.6 }, stat: ["sold_gosht"], need: 5, reward: 100000 },
-  { id: "shahar", title: "Shahar yo‘li puli: 1 000 000 so‘m", hint: "Qo‘lda 1 000 000 so‘m yig‘ing va qarzni to‘liq uzing: shunda shahar mashinasi keladi.", at: BAZAAR, now: (life) => life.money, need: 1000000, reward: 200000, money: true },
+  { id: "shahar", title: "Shahar yo‘li puli: 1 000 000 so‘m", hint: "Qishloqda boyib, shaharga tayyorlaning.", at: BAZAAR, now: (life) => life.money + (life.story?.paid ?? 0), need: 1000000, reward: 200000, money: true },
 ];
 
 // zanjir tugagach: har kuni bitta buyurtma, ustama haq bilan

@@ -25,7 +25,6 @@ import { Raid } from "./reja.js";
 import { grade, Ambience, Contacts, AutoScale } from "./real.js";
 import { hush, keysChanged, sayFree, server } from "./talk.js";
 import { playIntro } from "./kirish.js";
-import { Final } from "./final.js";
 import { Mic } from "./mic.js";
 import { TOUCH, touchControls, touchText } from "./touch.js";
 import { Thieves } from "./ogrilar.js";
@@ -131,7 +130,7 @@ const state = {
 const keys = new Set();
 const map = makeMap();
 let hamroh, jarchi, court, night, usta, world, physics, hero, stable, herd, people, farmView, walker, rider, roof, coat, hats, tools, social, chat, work;
-let homes, law, crowd, events, bazaar, raid, final;
+let homes, law, crowd, events, bazaar, raid;
 let questHud, wild, wood, hunt, savdo, avlod, horseVoices, birga;
 const sounds = new Sounds();
 let spoken = null; // mikrofonda aytayotgan suhbatdosh
@@ -401,15 +400,7 @@ function stop() {
 function film(then) {
   if (!state.ready || state.playing || state.cine) return;
   state.cine = true;
-  playIntro(stage(), () => {
-    state.cine = false;
-    then();
-  });
-}
-
-/** Videolar uchun sahna: kamera, qahramon va jonli qishloq. */
-function stage() {
-  return {
+  playIntro({
     camera, renderer, scene, hero, sounds,
     name: life.profile ? `${life.profile.ism} ${life.profile.familiya}` : "",
     speak: (text) => sayFree(text, { female: false, voice: 0, mood: "tinch", volume: 1 }),
@@ -424,33 +415,10 @@ function stage() {
       stable.update(dt, look, false);
       doors.update(dt, look, camera.position);
     },
-  };
-}
-
-/** Yakun: shaharga jo'nash videosi va natija. */
-async function depart() {
-  if (state.cine) return;
-  ui.close();
-  $("toast").hidden = true;
-  state.cine = true;
-  stop();
-  const resume = (then) => {
+  }, () => {
     state.cine = false;
     then();
-  };
-  const finished = () => {
-    life.story.ended = life.day;
-    save();
-    final.update(5);
-    final.card(() => resume(start), () => resume(() => { resize(); mainMenu.show(); }));
-  };
-  try {
-    await final.play(stage(), hamroh.friend ? hamroh.c.body : null, finished); // do‘st bo‘lsa Sherzod ham kuzatadi
-  } catch (error) {
-    console.error(error);
-    resume(start);
-    ui.toast("Video yuklanmadi. Internetni tekshirib, qayta urinib ko‘ring.", 7);
-  }
+  });
 }
 
 /** O'yinga kirish: ochilgandan keyingi birinchi kirishda (va yangi o'yinda) avval video. */
@@ -1210,12 +1178,6 @@ function nearby() {
     return [door.jail ? "Qamoqxona eshigi qulflangan" : "Eshik ichkaridan ilingan · E — ilgakni ochib ko‘rish · T — taqillatish", () => law.pick(door, at)];
   }
   if (door) return [(door.open ? "E — eshikni yopish" : "E — eshikni ochish") + (social.knockTarget(at) ? " · T — egasini chaqirish" : ""), () => { if (!doors.toggle(door, at)) ui.toast("Eshik yopilishi uchun ostonadan chetga turing."); }];
-  if (final.near(at)) {
-    return ["E — shaharga jo‘nash", () => ui.show("Shaharga jo‘nash", () => [
-      ui.row("Yo‘l puli tayyor", "Video va yakuniy natija. Keyin qishloqqa qaytib o‘ynashingiz mumkin", "Jo‘nash", true, depart),
-      ui.row("Hozircha qolaman", "Mashina kutib turadi", "Qolish", true, () => ui.close()),
-    ])];
-  }
   const gate = homes.nearestGate(at);
   if (gate?.mine) {
     return [gate.latched ? "E — darvoza ilgagini ochish" : "E — darvozani ilib qo‘yish", () => {
@@ -1620,7 +1582,6 @@ function step(dt, draw = true) {
   wood.update(dt, player().position);
   hunt.update(dt, player().position);
   raid.update(dt);
-  final.update(dt);
   savdo.update();
   avlod.update(dt);
   frameTrade(dt);
@@ -1889,7 +1850,7 @@ function hud() {
 window.__game = {
   state, keys, renderer, scene, camera, map, life, farm, ui,
   quality: () => nextQuality(),
-  get actors() { return { weather, hero, stable, herd, people, world, physics, walker, rider, farmView, riding, doors, social, chat, work, homes, law, crowd, events, bazaar, usta, bubbles, sounds, mic, wild, wood, hunt, savdo, avlod, windows, suv, canal, wade, thieves, birga, raid, night, court, jarchi, hamroh, final }; },
+  get actors() { return { weather, hero, stable, herd, people, world, physics, walker, rider, farmView, riding, doors, social, chat, work, homes, law, crowd, events, bazaar, usta, bubbles, sounds, mic, wild, wood, hunt, savdo, avlod, windows, suv, canal, wade, thieves, birga, raid, night, court, jarchi, hamroh }; },
   run(seconds) { for (let t = 0; t < seconds; t += 1 / 60) step(1 / 60, false); renderer.render(scene, camera); hud(); },
   /** Qahramonni (yoki otni) berilgan joyga kochiradi. */
   go(x, z, yaw = state.yaw) {
@@ -2096,7 +2057,6 @@ try {
     hooks: { toast: (text, s) => ui.toast(text, s), perform, changed: () => save(), busy: () => !!(state.faint || state.sleeping || state.mount), closed: () => homes.closed(), knock: (at) => sounds.playAt("darvoza", at, player().position, state.yaw, 60) },
   });
   savdo = makeSavdo();
-  final = new Final({ scene, world, nav: work.nav, social, life, hooks: { toast: (text, s) => ui.toast(text, s) } });
   avlod = new Avlod({ social, doors, life, ui }, { toast: (text, s) => ui.toast(text, s), changed: () => save(), sleeping: () => !!state.sleeping, player: () => player().position });
   const quests = new Quests(life, {
     done: (quest) => { questHud.celebrate(quest); save(); },

@@ -348,14 +348,3 @@ body.cine #scene { position: fixed; inset: 0; }
 @keyframes kino-in { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .kino-text.on, .kino-title { animation: none; } }
 #loading button { margin-left: 8px; min-height: 36px; padding: 4px 14px; border: 0; border-radius: 999px; font: inherit; cursor: pointer; }
-
-/* yakuniy natija */
-.final-card { position: fixed; inset: 0; z-index: 41; display: grid; place-items: center; padding: 16px; background: rgb(0 0 0 / .6); }
-.final-box { width: min(440px, 100%); max-height: 100%; overflow: auto; padding: 24px; border-radius: 14px; background: var(--paper); color: var(--ink); }
-.final-box h2 { margin: 0; font-family: Georgia, "Times New Roman", serif; }
-.final-box > p { margin: 6px 0 16px; color: var(--mute); }
-.final-box dl { display: grid; grid-template-columns: 1fr auto; gap: 8px 16px; margin: 0 0 18px; }
-.final-box dt { color: var(--mute); }
-.final-box dd { margin: 0; font-weight: 700; text-align: right; }
-.final-box button { display: block; width: 100%; min-height: 46px; margin-top: 8px; border: 1px solid var(--ink); border-radius: 999px; background: transparent; color: var(--ink); font: inherit; cursor: pointer; }
-.final-box button.main { background: var(--ink); color: var(--paper); }

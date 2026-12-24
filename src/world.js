@@ -29,26 +29,11 @@ const VIEW = {
 };
 const CELL = 32;
 
-function modelLoader() {
+export async function loadModels(names, onProgress) {
   const loader = new GLTFLoader();
   // rasmlar bu yerda o'qilmaydi: ular bir marta, massiv-teksturaga yuklanadi (material.js)
   const blank = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
   loader.register(() => ({ name: "OYIN_rasmsiz", loadTexture: () => Promise.resolve(blank.clone()) }));
-  return loader;
-}
-
-/** O'yin boshida kerak bo'lmagan modellar (masalan, finaldagi shahar) keyin yuklanadi. */
-export async function loadExtra(names) {
-  const loader = modelLoader();
-  return Object.fromEntries(await Promise.all(names.map(async (name) => {
-    const gltf = await retry(() => loader.loadAsync(`models/glb/${name}.glb`));
-    prepare(gltf);
-    return [name, gltf.scene];
-  })));
-}
-
-export async function loadModels(names, onProgress) {
-  const loader = modelLoader();
   let done = 0;
   const step = () => onProgress(++done / (names.length + SURFACE_STEPS));
   const textures = loadSurfaces(step);
