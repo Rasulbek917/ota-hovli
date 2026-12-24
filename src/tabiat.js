@@ -288,6 +288,7 @@ function seasonal(material, name) {
   const bush = !SPECIES[name] || SPECIES[name].far === 0, keep = KEEPS[name] ?? (bush ? 0.12 : 0);
   const bloom = { value: new THREE.Color(BLOOM[name] ?? 0) }, has = BLOOM[name] ? "1.0" : "0.0";
   const uniforms = { uLeaf: weather.uLeaf, uYellow: weather.uYellow, uBlossom: weather.uBlossom, uSnow: weather.uSnow };
+  const sunlight = { uSunDir: quyosh.dir, uSunTint: quyosh.color, uSunDay: quyosh.day };
   const fall = (shader) => {
     Object.assign(shader.uniforms, uniforms);
     shader.vertexShader = shader.vertexShader
@@ -312,12 +313,18 @@ function seasonal(material, name) {
   material.onBeforeCompile = (shader) => {
     before(shader);
     fall(shader);
-    shader.uniforms.uBloom = bloom;
+    Object.assign(shader.uniforms, sunlight, { uBloom: bloom });
     shader.fragmentShader = shader.fragmentShader
-      .replace("#include <common>", "#include <common>\nuniform float uYellow, uBlossom, uSnow;\nuniform vec3 uBloom;\nvarying float vCard;\nvarying float vUp;")
+      .replace("#include <common>", "#include <common>\nuniform float uYellow, uBlossom, uSnow, uSunDay;\nuniform vec3 uBloom, uSunDir, uSunTint;\nvarying float vCard;\nvarying float vUp;")
+      .replace("#include <emissivemap_fragment>", `#include <emissivemap_fragment>
+        float through = max(dot(-normalize(vViewPosition), normalize((viewMatrix * vec4(uSunDir, 0.0)).xyz)), 0.0);
+        if (vCard >= 0.0) totalEmissiveRadiance += diffuseColor.rgb * uSunTint * through * through * 0.7 * uSunDay;`)
       .replace("#include <color_fragment>", `#include <color_fragment>
         if (vCard >= 0.0) {
           float light = dot(diffuseColor.rgb, vec3(0.3, 0.6, 0.1));
+          diffuseColor.rgb *= 0.76 + 0.46 * fract(vCard * 17.31);
+          diffuseColor.r *= 0.88 + 0.3 * fract(vCard * 29.7);
+          light = dot(diffuseColor.rgb, vec3(0.3, 0.6, 0.1));
           if (fract(vCard * 7.31) < uYellow) diffuseColor.rgb = light * mix(vec3(3.4, 2.0, 0.25), vec3(2.9, 0.95, 0.15), step(0.6, fract(vCard * 13.7)) * ${name === "terak" || name === "tol" ? "0.0" : "1.0"});
           if (${has} > 0.5 && fract(vCard * 3.77) < uBlossom * 0.72) diffuseColor.rgb = uBloom * (0.3 + light * 2.2);
         }
@@ -525,9 +532,20 @@ export function buildGrass(scene, { blocked, near, lush, trodden }) {
   };
   const tufts = layer(bladeShape(5, { blades: 8, tall: 0.27, width: 0.011, spread: 0.13, lean: 0.55 }), grassMaterial(0.11, "grass"), phone ? 2000 : 3600);
   const flowers = layer(bladeShape(9, { blades: 5, tall: 0.22, width: 0.005, spread: 0.13, lean: 0.3, petal: 0.026 }), grassMaterial(0.1, "flower", true), phone ? 180 : 420);
+  const stone = new THREE.MeshLambertMaterial({ flatShading: true });
+  stone.onBeforeCompile = (shader) => {
+    shader.uniforms.uSnow = weather.uSnow;
+    shader.fragmentShader = shader.fragmentShader
+      .replace("#include <common>", "#include <common>\nuniform float uSnow;")
+      .replace("#include <color_fragment>", "#include <color_fragment>\ndiffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.78, 0.82, 0.87), uSnow * 0.8);");
+  };
+  stone.customProgramCacheKey = () => "pebble";
+  const pebbles = layer(new THREE.OctahedronGeometry(0.038, 0).scale(1, 0.55, 0.8), stone, phone ? 700 : 1500);
+  const grit = [0x8d8172, 0xa89a84, 0x6f6458, 0xc0ae8e, 0x7a6a54].map((c) => new THREE.Color(c));
   const dummy = new THREE.Object3D(), last = new THREE.Vector2(1e9, 0);
 
   const fill = (part, focus, force, flowery) => {
+    const loose = part === pebbles;
     part.base.forEach(([bx, bz, turn, s, pick], i) => {
       const gx = Math.round((focus.x - bx) / span), gz = Math.round((focus.z - bz) / span);
       const tile = `${gx},${gz}`;
@@ -538,6 +556,7 @@ export function buildGrass(scene, { blocked, near, lush, trodden }) {
       const thick = noise(x / 5.5, z / 5.5) * 0.55 + noise(x / 21 + 9, z / 21) * 0.45;
       let size = s;
       if (blocked(x, z)) size = 0;
+      else if (loose) size = !wet && pick < (hard ? 0.85 : 0.45) ? 0.25 + (pick * 7.3 % 1) ** 3 * 2.2 : 0;
       else if (flowery) size = noise(x / 8 + 40, z / 8) > (wet ? 0.56 : 0.68) && !hard && y < 8 ? s : 0;
       else if (!wet) {
         if (thick < 0.4 || (hard && pick < 0.72) || (y > 6 && pick < 0.6)) size = 0;
@@ -548,7 +567,7 @@ export function buildGrass(scene, { blocked, near, lush, trodden }) {
       dummy.scale.setScalar(size);
       dummy.updateMatrix();
       part.mesh.setMatrixAt(i, dummy.matrix);
-      const list = flowery ? bloom : wet || noise(x / 41 + 3, z / 41) < 0.47 ? colors.green : colors.dry;
+      const list = loose ? grit : flowery ? bloom : wet || noise(x / 41 + 3, z / 41) < 0.47 ? colors.green : colors.dry;
       part.mesh.setColorAt(i, list[Math.floor((flowery ? noise(x / 11, z / 11 + 7) : pick) * list.length) % list.length]);
     });
     part.mesh.instanceMatrix.needsUpdate = true;
@@ -560,6 +579,7 @@ export function buildGrass(scene, { blocked, near, lush, trodden }) {
     last.set(focus.x, focus.z);
     near(focus.x, focus.z, span);
     fill(tufts, focus, force, false);
+    fill(pebbles, focus, force, false);
     fill(flowers, focus, force, true);
   };
 }
@@ -963,16 +983,25 @@ function buildSky(scene) {
       void main() {
         vec3 d = normalize(vDir);
         float h = max(d.y, 0.0);
-        vec3 colour = mix(uSky, uSky * vec3(0.4, 0.6, 0.98), smoothstep(0.02, 0.55, h));
+        vec3 colour = mix(uSky, uSky * vec3(0.3, 0.52, 0.96), pow(smoothstep(0.0, 0.62, h), 0.75));
         float s = max(dot(d, uSun), 0.0);
         // quyosh tomonidagi ufq iliq tuman: quyosh pastlagan sari kuchayadi
         float low = 1.0 - smoothstep(0.05, 0.5, uSun.y);
         float up = smoothstep(0.02, 0.3, uDay); // shomda ham nur so'nib qolmaydi
         colour = mix(colour, uSunColor, pow(s, 2.0) * pow(1.0 - min(h, 1.0), 3.0) * (0.12 + 0.75 * low) * up * (1.0 - uCloud));
         vec2 uv = d.xz / (h + 0.28) * 0.23 + vec2(uWind * 0.0016, uWind * 0.0007);
-        float c = texture2D(uClouds, uv).r * 0.72 + texture2D(uClouds, uv * 3.1).r * 0.28;
-        float cover = smoothstep(0.52, 0.72, c) * smoothstep(0.015, 0.16, h);
-        colour = mix(colour, uSky * 1.13 + vec3(0.07) * clamp(uSky.b * 2.0, 0.0, 1.0), cover * 0.8);
+        // yuqoridagi yupqa patsimon bulutlar
+        float wisp = texture2D(uClouds, uv * vec2(0.8, 1.9) + vec2(0.41, 0.13)).r;
+        colour = mix(colour, mix(uSky * 1.15, vec3(0.86, 0.88, 0.92), up), smoothstep(0.5, 0.78, wisp) * smoothstep(0.1, 0.45, h) * 0.22);
+        // to'p bulutlar: quyoshga qaragan tomoni oppoq, orqa tomoni ko'kimtir soya
+        float c = texture2D(uClouds, uv).r * 0.62 + texture2D(uClouds, uv * 2.9).r * 0.26 + texture2D(uClouds, uv * 8.3).r * 0.12;
+        vec2 toward = uv + normalize(uSun.xz + vec2(0.001)) * 0.022;
+        float c2 = texture2D(uClouds, toward).r * 0.62 + texture2D(uClouds, toward * 2.9).r * 0.26 + texture2D(uClouds, toward * 8.3).r * 0.12;
+        float cover = smoothstep(0.515, 0.64, c) * smoothstep(0.015, 0.16, h);
+        float lit = clamp(0.56 + (c - c2) * 5.5 - smoothstep(0.6, 0.8, c) * 0.22, 0.0, 1.0);
+        vec3 bright = mix(uSky * 1.28, mix(vec3(0.97, 0.95, 0.92), uSunColor * 1.05, low * 0.75), up);
+        vec3 shade = mix(uSky * 0.96, uSky * 0.7 + vec3(0.2, 0.2, 0.23), up);
+        colour = mix(colour, mix(shade, bright, lit), cover * 0.93);
         // bulutli havo: butun osmonni qoplaydigan og'ir bulut qatlami
         float heavy = texture2D(uClouds, uv * 1.7 + vec2(uWind * 0.004, 0.3)).r * 0.6 + c * 0.4;
         colour = mix(colour, uSky * (0.72 + 0.6 * heavy) * (1.0 - 0.38 * uDark * (1.0 - heavy)), uCloud * smoothstep(-0.02, 0.12, d.y) * 0.95);
@@ -1013,7 +1042,28 @@ function buildHorizon(scene) {
     }
     g.setAttribute("color", new THREE.BufferAttribute(tone, 3));
     g.computeVertexNormals();
-    const hills = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: flat, roughness: 1, side: THREE.DoubleSide }));
+    const rock = new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: flat, roughness: 1, side: THREE.DoubleSide });
+    rock.onBeforeCompile = (shader) => {
+      shader.vertexShader = shader.vertexShader
+        .replace("#include <common>", "#include <common>\nvarying vec3 vRock;")
+        .replace("#include <begin_vertex>", "#include <begin_vertex>\nvRock = position;");
+      shader.fragmentShader = shader.fragmentShader
+        .replace("#include <common>", `#include <common>
+          varying vec3 vRock;
+          float rHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+          float rNoise(vec2 p) {
+            vec2 i = floor(p), f = fract(p);
+            f = f * f * (3.0 - 2.0 * f);
+            return mix(mix(rHash(i), rHash(i + vec2(1.0, 0.0)), f.x), mix(rHash(i + vec2(0.0, 1.0)), rHash(i + vec2(1.0, 1.0)), f.x), f.y);
+          }`)
+        .replace("#include <color_fragment>", `#include <color_fragment>
+          float along = atan(vRock.z, vRock.x) * length(vRock.xz);
+          float gully = rNoise(vec2(along / 17.0, vRock.y / 46.0)) * 0.65 + rNoise(vec2(along / 5.5, vRock.y / 14.0)) * 0.35;
+          float band = sin(vRock.y * 0.55 + rNoise(vec2(along / 38.0, 1.7)) * 9.0);
+          diffuseColor.rgb *= 0.66 + 0.62 * gully + 0.09 * band;`);
+    };
+    rock.customProgramCacheKey = () => "horizon";
+    const hills = new THREE.Mesh(g, rock);
     hills.renderOrder = 2;
     scene.add(hills);
   };

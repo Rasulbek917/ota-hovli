@@ -9,9 +9,9 @@ export function grade(renderer) {
     `vec3 CustomToneMapping( vec3 color ) {
       vec3 c = pow( NeutralToneMapping( color ), vec3( 1.0 / 2.2 ) );
       // yumshoq S egri chizig'i: soyalar chuqurroq, yorug' joylar kuymaydi
-      c = mix( c, c * c * ( 3.0 - 2.0 * c ), 0.14 );
+      c = mix( c, c * c * ( 3.0 - 2.0 * c ), 0.2 );
       float grey = dot( c, vec3( 0.2126, 0.7152, 0.0722 ) );
-      c = mix( vec3( grey ), c, 1.07 );
+      c = mix( vec3( grey ), c, 1.05 );
       // soyaga ozgina sovuq, yorug'ga iliq tus
       c *= mix( vec3( 0.995, 0.995, 1.012 ), vec3( 1.045, 1.01, 0.945 ), smoothstep( 0.12, 0.75, grey ) );
       return pow( clamp( c, 0.0, 1.0 ), vec3( 2.2 ) );
@@ -21,6 +21,13 @@ export function grade(renderer) {
   THREE.ShaderChunk.lights_fragment_maps = THREE.ShaderChunk.lights_fragment_maps.replace(
     "vec3 iblRadiance = getIBLRadiance( geometryViewDir, geometryNormal, material.roughness );",
     "vec3 iblRadiance = vec3( 0.0 );\n\t\tif ( material.roughness < 0.6 ) iblRadiance = getIBLRadiance( geometryViewDir, geometryNormal, material.roughness );",
+  );
+  // havo qatlami: uzoqdagi narsalar osmon rangiga singib, ko'kimtir tortadi (chuqurlik seziladi)
+  THREE.ShaderChunk.fog_fragment = THREE.ShaderChunk.fog_fragment.replace(
+    "gl_FragColor.rgb = mix( gl_FragColor.rgb, fogColor, fogFactor );",
+    `float haze = ( 1.0 - exp( - max( vFogDepth - 60.0, 0.0 ) / 1000.0 ) ) * 0.85;
+    gl_FragColor.rgb = mix( gl_FragColor.rgb, fogColor * vec3( 0.88, 0.97, 1.12 ), haze );
+    gl_FragColor.rgb = mix( gl_FragColor.rgb, fogColor, fogFactor );`,
   );
   renderer.toneMapping = THREE.CustomToneMapping;
   renderer.toneMappingExposure = 1.14;
@@ -65,7 +72,7 @@ export class Ambience {
 
   /** sky - osmon rangi, sun - quyosh chirog'i, dir - quyosh yo'nalishi, indoor 0..1. */
   update(sky, sun, dir, day, indoor = 0) {
-    this.scene.environmentIntensity = 0.62 * (1 - 0.65 * indoor) * (0.45 + 0.55 * day);
+    this.scene.environmentIntensity = 0.55 * (1 - 0.65 * indoor) * (0.45 + 0.55 * day);
     const now = performance.now();
     if (now < this.next) return;
     const key = [sky.r, sky.g, sky.b, dir.x, dir.y, sun.intensity / 4].map((v) => Math.round(v * 16)).join();

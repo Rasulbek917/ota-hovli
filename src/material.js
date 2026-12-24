@@ -58,6 +58,11 @@ const WEATHER_VERTEX = `#include <project_vertex>
 
 /** Namlik, ko'lmak va qor: yuqoriga qaragan ochiq yuzalarda. */
 const WEATHER_FRAGMENT = `
+  if (vOpen < 0.5) {
+    float edge = 1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0);
+    float above = clamp(dot(normal, (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz) * 0.5 + 0.7, 0.0, 1.0);
+    totalEmissiveRadiance += (diffuseColor.rgb * 0.9 + 0.012) * uSky * edge * edge * edge * above * 1.4;
+  }
   if (vOpen > 0.5 && uWet + uSnow > 0.002) {
     float roof = texture2D(uShelter, (vWx.xz - uShelterRect.xy) * uShelterRect.z).r * 32.0;
     if (vWx.y > roof - 0.25) {
@@ -203,12 +208,19 @@ export class Surface extends THREE.MeshStandardMaterial {
         vec3 surfOrm = texture(uOrm, surfUv).rgb;
         if (painted) diffuseColor.rgb = (uCloth.w > 0.5 && vSurf2.z > 0.5 ? uCloth.rgb : vSurf.rgb) * surfAlbedo;
         diffuseColor.rgb *= uBright;
+        // jun: yotgan tolalar va yumshoq dog'lar (mol-hol plastmassadek tekis ko'rinmasin)
+        if (painted && vSurf2.z < -0.5) {
+          float tuft = wNoise(vec2((vBind.x + vBind.z * 0.35) * 130.0, vBind.y * 40.0 + vBind.z * 18.0));
+          float spot = wNoise(vec2(vBind.z * 7.0 + vBind.x * 5.0, vBind.y * 7.0));
+          diffuseColor.rgb *= (0.76 + 0.48 * tuft) * (0.85 + 0.3 * spot);
+        }
         // kiyim: tik burmalar, to'qima va ensiz yo'l-yo'l mato (tana bilan birga harakatlanadi)
         if (painted && vSurf2.z > 0.5) {
           float fold = wNoise(vec2(vBind.x * 17.0 + vBind.z * 11.0, vBind.y * 3.5));
           float weave = wNoise(vec2((vBind.x + vBind.z) * 190.0, vBind.y * 190.0));
           float stripe = smoothstep(0.3, 0.7, abs(fract(atan(vBind.x, vBind.z) * 2.22817) - 0.5) * 2.0);
           diffuseColor.rgb *= (0.8 + 0.38 * fold) * (0.91 + 0.18 * weave) * (0.9 + 0.17 * stripe);
+          diffuseColor.rgb = max(diffuseColor.rgb, vec3(0.018)); // qora mato soyada o'pirilib ko'rinmasin
         }`)
       .replace("#include <roughnessmap_fragment>", "float roughnessFactor = painted ? clamp(vSurf2.x * surfOrm.g, 0.05, 1.0) : roughness;")
       .replace("#include <metalnessmap_fragment>", `float metalnessFactor = painted ? vSurf2.y * surfOrm.b * ${METAL} : metalness;`)
@@ -274,6 +286,15 @@ export class Ground extends THREE.MeshStandardMaterial {
         // takrorlanish sezilmasligi uchun yirik dog'lar
         float patches = texture(uAlb, vec3(gUv * 0.047, ${layer("tosh")})).g;
         ground *= mix(1.0, clamp(patches * 4.2, 0.6, 1.5), 0.45);
+        // tog' yonbag'ri: qoya qatlamlari, jarliklar va siyrak o'simlik
+        if (vWx.y > 1.5) {
+          float high = smoothstep(1.5, 9.0, vWx.y);
+          float gully = wNoise(vWx.xz * 0.075) * 0.62 + wNoise(vWx.xz * 0.23) * 0.38;
+          float band = sin(vWx.y * 0.5 + wNoise(vWx.xz * 0.018) * 11.0);
+          ground *= mix(1.0, 0.56 + 0.8 * gully + 0.12 * band * vBlend.y, high);
+          float scrub = smoothstep(0.62, 0.8, wNoise(vWx.xz * 0.11 + 7.0) * 0.6 + wNoise(vWx.xz * 0.9) * 0.4) * (1.0 - smoothstep(30.0, 60.0, vWx.y));
+          ground = mix(ground, ground * vec3(0.5, 0.68, 0.36), scrub * high * (1.0 - vBlend.y * 0.6));
+        }
         diffuseColor.rgb = ground;`)
       .replace("#include <normal_fragment_maps>", `
         vec3 mapN = texture(uNrm, vec3(gUv, mix(${layer("maysa")}, ${layer("tuproq")}, step(0.5, vBlend.x)))).xyz * 2.0 - 1.0;
@@ -372,6 +393,8 @@ export function prepare(gltf) {
     fill(geometry, "surf", [tint.r, tint.g, tint.b, layer + 2]);
     fill(geometry, "surf2", [info.rough ?? 0.9, info.metal ?? 0, info.cloth ? 1 : 0]);
     if (material.name === "kiyim_qizil") geometry.userData.female = true;
+    if (/^(yung|jun)_/.test(material.name)) coat(geometry, material.name);
+    if (material.name === "teri") blush(geometry);
     node.geometry = geometry;
     node.material = base;
     const link = gltf.parser.associations.get(node);
@@ -379,6 +402,37 @@ export function prepare(gltf) {
       (groups.get(node.parent) ?? groups.set(node.parent, []).get(node.parent)).push(node);
   });
   for (const [group, meshes] of groups) join(group, meshes);
+}
+
+/** Mol-hol juni: rangi bir tekis emas; otning oyoq, tumshuq va beli to'qroq, qorni ochroq. */
+function coat(geometry, kind) {
+  const p = geometry.attributes.position, surf = geometry.attributes.surf, surf2 = geometry.attributes.surf2;
+  const c = new THREE.Color(), dark = new THREE.Color(0x1c110b), soft = THREE.MathUtils.smoothstep;
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
+    c.setRGB(surf.getX(i), surf.getY(i), surf.getZ(i));
+    c.multiplyScalar(0.93 + 0.14 * Math.sin(x * 17 + z * 9) * Math.sin(y * 13 + z * 5));
+    if (kind === "yung_ot") {
+      c.multiplyScalar(1 - 0.2 * soft(y, 1.45, 1.66) + 0.2 * soft(y, 0.86, 0.96) * (1 - soft(y, 1.02, 1.14)));
+      c.lerp(dark, 0.85 * (1 - soft(y, 0.48, 0.82)));
+      c.lerp(dark, 0.7 * soft(z, 1.18, 1.36));
+    }
+    surf.setXYZ(i, c.r, c.g, c.b);
+    surf2.setXYZ(i, 1.5, 0, -1); // xira (yaltiramaydi); -1: tola chizilsin
+  }
+}
+
+/** Yuz: yonoq va burunga qizillik, ko'z kosasiga soya (bir tekis niqobdek ko'rinmasin). */
+function blush(geometry) {
+  const p = geometry.attributes.position, surf = geometry.attributes.surf;
+  const spot = (dx, wx, dy, wy) => Math.exp(-((dx / wx) ** 2) - (dy / wy) ** 2);
+  for (let i = 0; i < p.count; i++) {
+    const x = Math.abs(p.getX(i)), y = p.getY(i);
+    if (y < 1.6 || y > 1.74 || p.getZ(i) < 0.02) continue;
+    const red = Math.min(1, spot(x - 0.046, 0.02, y - 1.668, 0.018) + 0.7 * spot(x, 0.012, y - 1.665, 0.012));
+    const shade = 1 - 0.2 * spot(x - 0.031, 0.016, y - 1.701, 0.01);
+    surf.setXYZ(i, surf.getX(i) * shade * (1 + 0.05 * red), surf.getY(i) * shade * (1 - 0.2 * red), surf.getZ(i) * shade * (1 - 0.18 * red));
+  }
 }
 
 function join(group, meshes) {

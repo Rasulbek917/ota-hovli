@@ -242,13 +242,13 @@ function light(at, time = life.time) {
   quyosh.dir.value.set(east, moon ? Math.max(15, up) : up, 34).normalize();
   quyosh.day.value = daylight;
   // quyosh kuchli, osmon yorug'i yumshoq: soyalar aniq, hajm ko'rinadi
-  sun.intensity = 0.45 + 3.25 * daylight;
+  sun.intensity = 0.45 + 3.7 * daylight;
   // tong va shomda quyosh qizg'ish, tunda oy ko'kish
   const high = THREE.MathUtils.smoothstep(Math.sin(a), 0, 0.55);
   if (moon) sun.color.copy(MOON);
   else sun.color.lerpColors(LOW_SUN, NOON_SUN, high);
   quyosh.color.value.copy(sun.color);
-  sky.intensity = 0.85 + 1.15 * daylight;
+  sky.intensity = 0.85 + 0.72 * daylight;
   scene.background.lerpColors(NIGHT_SKY, DAY_SKY, daylight);
   scene.background.lerp(DUSK_SKY, (1 - high) * daylight * (1 - daylight) * 2.6);
   scene.fog.color.copy(scene.background);
