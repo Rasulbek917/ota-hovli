@@ -206,6 +206,7 @@ export class Homes {
   }
 
   latch(gate, on) {
+    if (on && gate.broken) return; // sindirilgan darvoza vahima bosilguncha ilinmaydi
     gate.latched = on;
     gate.bar.off = !on;
     this.nav.cache.clear();

@@ -286,6 +286,8 @@ export class Hamroh {
       this.hooks.toast("Sherzod: “Brat, qarz esingdami? Cho‘zilib ketdi.”", 7);
     }
     this.hunt.follows = this.data.follow || this.out > 0;
+    // butun qishloq hujum qilsa hamroh yelkama-yelka turadi
+    if (this.panic?.fighting && !busy) return this.panic.ally(this, dt, player);
     if (busy) {
       // topshiriqni errands o'zi yuritadi
     } else if (this.out > 0 && !this.data.follow) {

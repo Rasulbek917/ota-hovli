@@ -30,8 +30,11 @@ const el = (tag, className, text) => Object.assign(document.createElement(tag), 
 export const hours = (life) => (life.day + life.time) * 24;
 /** Qidiruv shom tushganda boshlanadi; sheriklar poylasa bir-ikki soat kechroq. */
 export const searchHour = (life) => 19 + (life.reja?.crew ?? 0);
-/** since: asir yerto'laga qamalgan payt. Kamida bir soatdan keyingi shomda (yoki bir kun o'tib ketsa) qidirishadi. */
-const searchDue = (life, since) => {
+/** Rais yo'qolsa shomni kutishmaydi: bir daqiqacha (sheriklar poylasa ko'proq) o'tib butun qishloq oyoqqa turadi. */
+export const raisKnown = (life) => 2.5 + (life.reja?.crew ?? 0) * 1.5;
+/** since: asir yerto'laga qamalgan payt. Posbonni kamida bir soatdan keyingi shomda (yoki bir kun o'tib ketsa) qidirishadi. */
+const searchDue = (life, since, rais) => {
+  if (rais) return hours(life) - since >= raisKnown(life);
   const hour = (life.time * 24) % 24, waited = hours(life) - since;
   return waited >= 26 || (waited >= 1 && (hour >= searchHour(life) || hour < 1));
 };
@@ -261,7 +264,7 @@ export class Raid {
     const by = this.held(id)?.by;
     this.data.held[id] = { state: "yertola", x: slot.x, z: slot.z, yaw: 0, since: hours(this.life), ...(by && { by }) };
     this.man(id).body.root.rotation.set(0, 0, 0);
-    this.hooks.toast(`Qo‘l-oyog‘i bog‘liq holda yerto‘laga qamadingiz${this.locked ? ", eshikni qulfladingiz" : " (qulf yo‘q: temirchidan yoki do‘stingiz Sherzoddan oling)"}. Shom tushganda (${searchHour(this.life)}:00) odamlar qidiradi — darvozalarni ilib qo‘ying. E — hamyoni.`, 10);
+    this.hooks.toast(`Qo‘l-oyog‘i bog‘liq holda yerto‘laga qamadingiz${this.locked ? ", eshikni qulfladingiz" : " (qulf yo‘q: temirchidan yoki do‘stingiz Sherzoddan oling)"}. ${id === "rais" ? "Bir daqiqacha o‘tib butun qishloq uni qidirishga tushadi" : `Shom tushganda (${searchHour(this.life)}:00) odamlar qidiradi`} — darvozalarni ilib qo‘ying. E — hamyoni.`, 10);
     this.hooks.changed();
   }
 
@@ -271,7 +274,7 @@ export class Raid {
       const out = [el("p", "note", `Hamyoningizda: ${som(life.money)}${this.data.crew ? ` · sheriklar: ${this.data.crew}` : ""}`)];
       const ids = Object.keys(this.data.held).filter((id) => this.held(id).state === "yertola");
       if (!ids.length) out.push(el("p", "note", "Yerto‘la bo‘sh."));
-      else out.push(el("p", "note", `${this.locked ? "Eshik qulflangan: odamlar buzishiga vaqt ketadi." : "Qulf yo‘q: topishsa darrov ochishadi."} Qidiruv shomda (${searchHour(life)}:00) boshlanadi.`));
+      else out.push(el("p", "note", `${this.locked ? "Eshik qulflangan: odamlar buzishiga vaqt ketadi." : "Qulf yo‘q: topishsa darrov ochishadi."} ${this.held("rais") ? "Rais yo‘qligi tez bilinadi: butun qishloq qidiradi." : `Qidiruv shomda (${searchHour(life)}:00) boshlanadi.`}`));
       for (const id of ids) {
         const t = TARGETS[id], ready = this.ready(id);
         out.push(this.ui.row(`${t.short}ning hamyoni`, ready ? `${som(t.money)} · sizga ${som(myShare(t.money, this.data.crew))}` : "Bo‘sh: yaqinda olingan", "Olish", ready, () => this.rob(id)));
@@ -325,6 +328,8 @@ export class Raid {
 
   startSearch() {
     this.data.noticed = 1;
+    // rais yo'qolsa uch kishi emas, butun qishloq qidiradi (vahima.js)
+    if (this.panic && this.held("rais")) return this.panic.start();
     const goal = this.barred() ? KNOCK : this.goal();
     if (!goal || this.searchers.length) return;
     const far = (c) => gap(c.body.root.position, goal);
@@ -365,6 +370,7 @@ export class Raid {
   }
 
   stopSearch() {
+    this.panic?.stop();
     for (const c of this.searchers) {
       if (c.raid !== "qidiruv") continue;
       c.raid = null;
@@ -380,6 +386,10 @@ export class Raid {
 
   search(dt) {
     if (!this.goal()) return;
+    if (this.panic && this.held("rais")) {
+      if (!this.panic.active && !this.panic.fighting) this.panic.start();
+      return;
+    }
     const barred = this.barred(), goal = barred ? KNOCK : this.goal();
     // urilgan yoki boshqa ishga o'tgan odam qidiruvdan chiqadi
     this.searchers = this.searchers.filter((c) => c.raid === "qidiruv");
@@ -445,12 +455,13 @@ export class Raid {
       const h = this.held(id);
       this.free(id, h.state === "bogliq" || h.state === "hamroh" ? h : h.state === "yelka" ? this.hero.root.position : DOOR);
     }
-    const men = this.searchers;
+    const men = this.panic?.active ? this.panic.members : this.searchers;
     this.stopSearch();
     this.social.shout(witness, "Topdik! Ana u! Ushlanglar!", "gazabda", true, true);
     this.law.report(`${who}ni bog‘lab ${mine ? "olib ketayotganingiz" : "qamaganingiz"} ochildi`, 800000, witness);
     this.law.mob();
-    for (const c of men) {
+    if (this.panic) this.panic.attack(men, witness);
+    else for (const c of men) {
       this.social.relation(c).a = 95;
       this.social.fight(c);
     }
@@ -526,7 +537,8 @@ export class Raid {
         "3. E — qo‘l-oyog‘ini bog‘lang, yana E — yelkaga oling.",
         "4. Hovlingizning g‘arbiy burchagidagi yerto‘laga olib boring, E — qamang.",
         "5. Yerto‘lada E — hamyonini oling. Odamlar kelib qolmasin!",
-        "6. Shomda odamlar qidiradi: ikkala darvozani ham ilib qo‘ying (E). Qulf bo‘lsa yerto‘lani buzishga ham vaqt ketadi.",
+        "6. Rais yo‘qolsa butun qishloq uyma-uy qidiradi, eshik va darvozalarni sindiradi. Darvozani iling (E) — bu vaqt yutadi.",
+        "7. Topishsa hamma hujum qiladi: G — urish, F — yiqilganning puli, C — pusib yashirinish. Sherzod yoningizda turadi.",
       ]) out.push(note(line));
       return out;
     });
@@ -556,7 +568,7 @@ export class Raid {
     const inside = Object.entries(this.data.held).find(([, h]) => h.state === "yertola");
     if (inside) {
       if (this.data.noticed) return "Odamlar asirni qidiryapti!";
-      return `Yerto‘lada: ${TARGETS[inside[0]].short} · qidiruv shomda (${searchHour(this.life)}:00)`;
+      return inside[0] === "rais" ? "Yerto‘lada: Rais · qishloq uni hali sezmadi" : `Yerto‘lada: ${TARGETS[inside[0]].short} · qidiruv shomda (${searchHour(this.life)}:00)`;
     }
     const t = TARGETS[this.data.target];
     return t && lureTime(this.life) ? `Reja: ${t.short} hozir yolg‘iz (xaritada qizil belgi)` : "";
@@ -658,7 +670,9 @@ export class Raid {
       if (held.length && !this.data.noticed) {
         const inside = held.find((h) => h.state === "yertola");
         const quiet = this.data.turned !== undefined && hours(this.life) - this.data.turned < 18; // bugun kelib ketishdi
-        if (inside && !quiet && searchDue(this.life, inside.since)) this.startSearch();
+        const rais = this.held("rais")?.state === "yertola" ? this.held("rais") : null;
+        if (rais && searchDue(this.life, rais.since, true)) this.startSearch();
+        else if (!rais && inside && !quiet && searchDue(this.life, inside.since)) this.startSearch();
         // ochiqda yotgan yoki yelkadagi asirni o'tgan-ketgan ko'rib qoladi
         for (const h of held) {
           if (h.state === "yertola" || h.state === "taslim" || h.by) continue; // Sherzod ishini o'zi poylaydi

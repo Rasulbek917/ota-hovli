@@ -413,6 +413,8 @@ export class Events {
 
   /** Yaqindagi ikki odam vaqti-vaqti bilan o'zaro gaplashadi (AI ulangan bo'lsa u yozadi). */
   gossip(dt, player) {
+    // vahimada hech kim bamaylixotir gurunglashmaydi
+    if (this.social.panic?.active || this.social.panic?.fighting) return;
     if (this.queue.length) {
       if ((this.queueIn -= dt) > 0) return;
       const { who, text } = this.queue.shift();

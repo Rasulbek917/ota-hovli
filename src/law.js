@@ -387,6 +387,14 @@ export class Law {
   /** Ilingan eshikni buzib kirish. */
   pick(door, player) {
     if (door.jail) return this.hooks.toast("Qamoqxona eshigi mustahkam.");
+    // birov ko'rib tursa darhol baqirib odam chaqiradi
+    const seen = this.witness(player);
+    if (seen) {
+      this.social.shout(seen, "Hoy, odamlar! Qulfni buzyapti! Bu yoqqa!", "gazabda", true, true);
+      this.report("qulf buzayotganingizni ko‘rishdi", 0, seen);
+      this.mob();
+      return;
+    }
     const quiet = this.hooks.noise() <= 1;
     if (Math.random() < (quiet ? 0.75 : 0.45)) {
       door.locked = false;

@@ -465,6 +465,7 @@ export class Villagers {
 
   /** Duch kelganlar salomlashadi; sizga ham obro'yingizga qarab gap qotishadi. */
   greetings(dt, focus, hour) {
+    if (this.alarmed?.()) return; // vahimada salom-alik yo'q
     this.clock = (this.clock ?? 0) + dt;
     this.answers ??= [];
     for (const a of this.answers.splice(0).filter((a) => { if (a.at > this.clock) return true; this.say?.(a.body, a.text); return false; })) this.answers.push(a);

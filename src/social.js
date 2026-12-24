@@ -342,7 +342,7 @@ export class Social {
     const p = c.body.root.position;
     if (c.mode === "yiqildi" || Math.hypot(p.x - from.x, p.z - from.z) > 1.6) return;
     if (c.thief) return this.onThief?.(c);
-    if (c.raid === "qidiruv") c.raid = null; // urilgan odam qidiruvni tashlab, javob qaytaradi
+    if (c.raid === "qidiruv" || c.raid === "vahima") c.raid = null; // urilgan odam qidiruvni tashlab, javob qaytaradi
     if (c.officer) return this.law.struck(from);
     rel.met = true;
     rel.invited = false;
@@ -358,9 +358,9 @@ export class Social {
     this.note(c, "urdi", power > 1 ? "yigit sizni asbob bilan urdi" : "yigit sizni mushtlab urdi");
     const witness = this.witness(c);
     this.offend(c, witness, power);
-    if (c.hits >= 4 || (c.house && c.indoors && c.hits >= 3)) return this.knockout(c);
+    if (c.hits >= (c.tough ?? 4) || (c.house && c.indoors && c.hits >= 3)) return this.knockout(c);
     // ayollar, keksalar va ehtiyotkorlar urishmaydi, yordam chaqirib qochadi
-    if (!(c.house && c.indoors) && this.timid(c)) {
+    if (!(c.house && c.indoors) && this.timid(c) && !this.panic?.fight?.men.includes(c)) {
       this.interrupt(c);
       c.back ??= { ...p, yaw: c.body.root.rotation.y };
       Object.assign(c, { mode: "qochish", timer: 0, flee: null, path: null });
@@ -394,6 +394,7 @@ export class Social {
 
   /** Hushidan ketadi: odamlar yig'iladi, posbon qidira boshlaydi. */
   knockout(c) {
+    if (this.panic?.knocked(c)) return; // jang ichida: alohida yig'in va shikoyat yo'q
     this.interrupt(c);
     Object.assign(c, { mode: "yiqildi", timer: 0, hits: 0, punch: 0, gesture: 0, asleep: false, path: null });
     this.work.hold(c);
@@ -442,6 +443,7 @@ export class Social {
       `Joyga bog‘liq buyruqlar: "bozorga bor" desa "ishlar": ["bor"]; "yo‘l ko‘rsating", "olib boring", "... qayerda?" desa "ishlar": ["yolko"]. Ikkalasida "joy" ga shu kalitlardan birini yoz: ${Object.entries(PLACES).map(([k, v]) => `${k} (${v.name})`).join(", ")}. Qayerga ekani aytilmagan bo‘lsa so‘ra. Rozi bo‘lsang "ishlar" ni ALBATTA to‘ldir; buyruqni rad etsang "rad": true yoz.`,
       c.person?.kind === "vendor" ? 'Sen sotuvchisan. JSON ga "savdo" maydonini ham qo‘sh: "nasiya" — mijozga ishonib, molni qarzga berishga rozi bo‘lsang (faqat ishonsang, aks holda rad et); "chalgidi" — mijoz gapi bilan seni chalg‘itib, orqaga qaratsa (ishonuvchanlik qilsang); boshqa holda "yoq".' : "",
       this.law?.wanted ? "Bu yigitni hozir posbon qidiryapti, sen buni eshitgansan." : "",
+      this.panic?.active || this.panic?.fighting ? "Qishloqda vahima: rais yo‘qolgan, hamma uni qidiryapti. Sen juda xavotirdasan va shu yigitdan ham shubhalanasan." : "",
       this.events?.today ? `Bugun ${this.events.today.name} bayrami.` : "",
       c.child ? "Bola bo‘lganing uchun o‘roq va ketmon bilan ishlamaysan, yengil ishlarni qilasan." : "",
       'Javobni faqat shu JSON ko‘rinishida ber: {"javob": "gaping", "kayfiyat": "xursand|tinch|xafa|jahldor|gazabda", "dostlik": butun son -25 dan 8 gacha (shu xabar munosabatni qancha o‘zgartirdi), "harakat": "yoq|taklif|urish", "ishlar": [], "joy": "", "harkuni": false, "rad": false}.',
@@ -849,7 +851,7 @@ export class Social {
         // zarba qo'l cho'zilganda tegadi
         if (c.punch < 0.28 && !c.landed) {
           c.landed = true;
-          if (d < 1.25 && Math.abs(player.y - p.y) < 1) this.hooks.hurt(9, p.x, p.z);
+          if (d < 1.25 && Math.abs(player.y - p.y) < 1) this.hooks.hurt(c.power ?? 9, p.x, p.z);
         }
       } else if (d < 1.1 && c.cool === 0 && reachable && !busy) {
         c.punch = 0.55;

@@ -22,6 +22,7 @@ import { Events, monthOf, upcoming, spin } from "./events.js";
 import { Birga } from "./birga.js";
 import { KeyMenu } from "./kalit.js";
 import { Raid } from "./reja.js";
+import { Panic } from "./vahima.js";
 import { grade, Ambience, Contacts, AutoScale } from "./real.js";
 import { hush, keysChanged, sayFree, server } from "./talk.js";
 import { playIntro } from "./kirish.js";
@@ -130,7 +131,7 @@ const state = {
 const keys = new Set();
 const map = makeMap();
 let hamroh, jarchi, court, night, usta, world, physics, hero, stable, herd, people, farmView, walker, rider, roof, coat, hats, tools, social, chat, work;
-let homes, law, crowd, events, bazaar, raid;
+let homes, law, crowd, events, bazaar, raid, panic;
 let questHud, wild, wood, hunt, savdo, avlod, horseVoices, birga;
 const sounds = new Sounds();
 let spoken = null; // mikrofonda aytayotgan suhbatdosh
@@ -844,6 +845,13 @@ function talkTo() {
 // urishga yaraydigan asboblar: zarbasi qo'ldan kuchli
 const STRIKE = new Set(["ketmon", "belkurak", "panshaxa", "chalgi", "oroq", "bolta"]);
 
+/** Yiqilgan yoki orqasidan pusib yaqinlashilgan odamning puli (F). */
+function lootPrompt(at) {
+  if (state.mount || state.action || state.faint || state.sleeping || riding.busy || raid.carrying) return null;
+  const target = panic?.lootTarget(at);
+  return target && [`F — ${target.c.name}${target.down ? "ning pulini olish" : " cho‘ntagini kesish"}`, () => panic.loot(target)];
+}
+
 /** Yaqindagi odamga yuz buradi: kamera qayoqqa qarasa, o'sha tomondagisiga. */
 function faceTarget() {
   const at = hero.root.position;
@@ -1107,6 +1115,8 @@ function nearby() {
   if (state.mount) return [Math.abs(state.horseSpeed) < 0.3 ? "E — otdan tushish" : "", () => riding.dismount()];
   if (state.pose) return ["E — turish", stand];
   const at = hero.root.position;
+  const purse = lootPrompt(at);
+  if (purse) return purse;
   const robber = night.prompt(at) ?? hamroh.prompt(at) ?? thieves.prompt(at);
   if (robber) return robber;
   const plot = raid.nearby(at);
@@ -1329,7 +1339,7 @@ addEventListener("keydown", (e) => {
   if (!e.repeat) {
     if (TOOL_KEYS[e.code]) selectTool(TOOL_KEYS[e.code]);
     else if (e.code === "KeyE") nearby()?.[1]();
-    else if (e.code === "KeyF") useTool();
+    else if (e.code === "KeyF") { const purse = lootPrompt(hero.root.position); if (purse) purse[1](); else useTool(); }
     else if (e.code === "KeyT") { e.preventDefault(); keys.clear(); talkTo(); return; }
     else if (e.code === "KeyG") punch();
     else if (e.code === "KeyB") { e.preventDefault(); keys.clear(); voice(); return; }
@@ -1582,6 +1592,7 @@ function step(dt, draw = true) {
   wood.update(dt, player().position);
   hunt.update(dt, player().position);
   raid.update(dt);
+  panic.update(dt);
   savdo.update();
   avlod.update(dt);
   frameTrade(dt);
@@ -1850,7 +1861,7 @@ function hud() {
 window.__game = {
   state, keys, renderer, scene, camera, map, life, farm, ui,
   quality: () => nextQuality(),
-  get actors() { return { weather, hero, stable, herd, people, world, physics, walker, rider, farmView, riding, doors, social, chat, work, homes, law, crowd, events, bazaar, usta, bubbles, sounds, mic, wild, wood, hunt, savdo, avlod, windows, suv, canal, wade, thieves, birga, raid, night, court, jarchi, hamroh }; },
+  get actors() { return { weather, hero, stable, herd, people, world, physics, walker, rider, farmView, riding, doors, social, chat, work, homes, law, crowd, events, bazaar, usta, bubbles, sounds, mic, wild, wood, hunt, savdo, avlod, windows, suv, canal, wade, thieves, birga, raid, night, court, jarchi, hamroh, panic }; },
   run(seconds) { for (let t = 0; t < seconds; t += 1 / 60) step(1 / 60, false); renderer.render(scene, camera); hud(); },
   /** Qahramonni (yoki otni) berilgan joyga kochiradi. */
   go(x, z, yaw = state.yaw) {
@@ -2057,6 +2068,14 @@ try {
     hooks: { toast: (text, s) => ui.toast(text, s), perform, changed: () => save(), busy: () => !!(state.faint || state.sleeping || state.mount), closed: () => homes.closed(), knock: (at) => sounds.playAt("darvoza", at, player().position, state.yaw, 60) },
   });
   savdo = makeSavdo();
+  panic = raid.panic = social.panic = new Panic({
+    scene, social, work, law, life, raid, doors, homes, physics, hero,
+    hooks: {
+      toast: (text, s) => ui.toast(text, s), changed: () => save(), down: () => !!(state.faint || state.sleeping),
+      sneaking: () => state.sneak || !!state.pose, announce: (text) => events.hooks.announce?.(text),
+      sound: (kind, at, reach) => sounds.playAt(kind, at, player().position, state.yaw, reach),
+    },
+  });
   avlod = new Avlod({ social, doors, life, ui }, { toast: (text, s) => ui.toast(text, s), changed: () => save(), sleeping: () => !!state.sleeping, player: () => player().position });
   const quests = new Quests(life, {
     done: (quest) => { questHud.celebrate(quest); save(); },
@@ -2098,6 +2117,8 @@ try {
     scene, social, work, life, law, hunt, night, physics, world, raid, bazaar,
     hooks: { toast: (text, s) => ui.toast(text, s), changed: () => save(), yaw: () => state.yaw, horse: callHorse, closed: () => homes.closed() },
   });
+  hamroh.panic = panic;
+  people.alarmed = () => panic.active || panic.fighting;
   weather = new Weather({
     scene, map, life, trees: world.trees,
     hooks: {

@@ -36,6 +36,14 @@ export class Nav {
     return null;
   }
 
+  /** Ikki qo'shni katak orasidagi nuqta (yarim qadam kalitlari kataklar kaliti bilan to'qnashmaydi). */
+  edge(a, b) {
+    const key = a * 100000 + b + 0.5;
+    let ok = this.cache.get(key);
+    if (ok === undefined) this.cache.set(key, (ok = this.free((a * STEP) / 2, (b * STEP) / 2)));
+    return ok;
+  }
+
   /** [{x, z}] yo'l (boshlanish nuqtasisiz) yoki null. partial: yetib bo'lmasa, eng yaqin borsa bo'ladigan joygacha. */
   path(from, to, partial = false) {
     if (this.clear(from.x, from.z, to.x, to.z)) return [{ x: to.x, z: to.z }];
@@ -88,7 +96,7 @@ export class Nav {
           if (i < i0 || i > i1 || j < j0 || j > j1 || !this.cell(i, j)) continue;
           if (di && dj && (!this.cell(n.i + di, n.j) || !this.cell(n.i, n.j + dj))) continue;
           // yupqa panjara ikki katak orasida qolib ketmasin
-          if (!this.free((n.i + di / 2) * STEP, (n.j + dj / 2) * STEP)) continue;
+          if (!this.edge(n.i * 2 + di, n.j * 2 + dj)) continue;
           const g = n.g + (di && dj ? 1.414 : 1), id = key(i, j);
           if (g >= (best.get(id) ?? Infinity)) continue;
           best.set(id, g);
