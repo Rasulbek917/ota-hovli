@@ -92,6 +92,19 @@
   </section>
 </div>
 
-<script type="module" src="src/main.js"></script>
+<script>
+// o'yin kodining bir bo'lagi yo'lda uzilsa, sahifa o'zi qayta ochiladi (ko'pi bilan 3 marta)
+function kodUzildi() {
+  const n = Number(sessionStorage.getItem("oyin-qayta")) || 0;
+  if (n < 3) {
+    sessionStorage.setItem("oyin-qayta", n + 1);
+    setTimeout(() => location.reload(), 1500);
+  } else {
+    sessionStorage.removeItem("oyin-qayta");
+    document.getElementById("loading").textContent = "Internet uzilyapti. Birozdan keyin sahifani yangilang.";
+  }
+}
+</script>
+<script type="module" src="src/main.js" onerror="kodUzildi()"></script>
 </body>
 </html>

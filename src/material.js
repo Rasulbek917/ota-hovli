@@ -5,6 +5,7 @@
 // rangini vertex atributida olib yuradi. Shuning uchun model bitta mesh, bitta material bo'lib chiziladi:
 // materiallar ko'paygani bilan chizish soni ko'paymaydi.
 import * as THREE from "three";
+import { retry } from "./yuklash.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 
 /** To'plam nomi: necha metrda takrorlanadi. Tartib = massivdagi qatlam raqami. */
@@ -120,7 +121,7 @@ export async function loadSurfaces(onStep = () => {}) {
   ];
   await Promise.all(kinds.map(async ([kind, key, plain, space]) => {
     const images = await Promise.all(SETS.map(async (set) => {
-      const image = await loader.loadAsync(`models/textures/${set}_${kind}.jpg`);
+      const image = await retry(() => loader.loadAsync(`models/textures/${set}_${kind}.jpg`));
       onStep();
       return image;
     }));

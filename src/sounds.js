@@ -3,6 +3,7 @@
 import { height } from "./layout.js";
 import { inWater } from "./tabiat.js";
 import { BEAT, build, SAMPLE_RATE } from "./musiqa.js";
+import { retry } from "./yuklash.js";
 
 const EVERY = { sigir: 22, qoy: 14, echki: 13, eshak: 45, tovuq: 9, xoroz: 26, ot: 34 }; // o'rtacha necha soniyada bir
 const SR = 22050;
@@ -341,13 +342,18 @@ export class Sounds {
   /** sounds/royxat.json da ko'rsatilgan yozuvlar sintez o'rniga chalinadi: {"sigir": ["sigir1.ogg"]}. */
   async loadSamples() {
     this.samples = new Map();
-    const list = await fetch("sounds/royxat.json").then((r) => (r.ok ? r.json() : {})).catch(() => ({}));
+    const get = (url) => retry(async () => {
+      const res = await fetch(url);
+      if (!res.ok) throw new Error(`${url}: ${res.status}`);
+      return res.arrayBuffer();
+    });
+    const list = await get("sounds/royxat.json").then((data) => JSON.parse(new TextDecoder().decode(data))).catch(() => ({}));
     this.lines = new Map();
     const { gaplar = {}, ...sets } = list;
     const named = new Map();
     for (const [kind, files] of Object.entries(sets))
       for (const file of files) {
-        const buffer = await fetch(`sounds/${file}`).then((r) => r.arrayBuffer()).then((data) => this.ctx.decodeAudioData(data)).catch(() => null);
+        const buffer = await get(`sounds/${file}`).then((data) => this.ctx.decodeAudioData(data)).catch(() => null);
         if (!buffer) continue;
         named.set(file, buffer);
         (this.samples.get(kind) ?? this.samples.set(kind, []).get(kind)).push(buffer);

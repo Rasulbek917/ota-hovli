@@ -2109,6 +2109,7 @@ try {
   people.env = herd.env = stable.env = bazaar.env = wild.env = () => ({ temp: life.havo.temp, rain: life.havo.temp > 0.5 ? life.havo.rain : 0, snow: life.havo.snow, wind: life.havo.wind, dir: life.havo.dir, season: Math.floor(yearT(life.day, life.time)) % 4 });
   state.ready = true;
   loading.hidden = true;
+  sessionStorage.removeItem("oyin-qayta");
   for (const button of document.querySelectorAll(".play")) button.disabled = false;
   resize();
   if (begin) {
@@ -2118,5 +2119,6 @@ try {
   }
 } catch (error) {
   console.error(error);
-  loading.textContent = "O‘yin yuklanmadi. Sahifani yangilang (server ishlayotganini tekshiring).";
+  loading.textContent = "O‘yin yuklanmadi. Internet uzilgan bo‘lishi mumkin. ";
+  loading.append(Object.assign(document.createElement("button"), { type: "button", textContent: "Qayta urinish", onclick: () => location.reload() }));
 }

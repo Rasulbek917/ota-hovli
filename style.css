@@ -347,3 +347,4 @@ body.cine #scene { position: fixed; inset: 0; }
 .kino-play { position: absolute; z-index: 3; left: 50%; top: 50%; translate: -50% -50%; min-height: 56px; padding: 14px 30px; border: 0; border-radius: 999px; background: #ffe3b0; color: #16181a; font: inherit; font-size: 20px; font-weight: 700; cursor: pointer; white-space: nowrap; }
 @keyframes kino-in { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .kino-text.on, .kino-title { animation: none; } }
+#loading button { margin-left: 8px; min-height: 36px; padding: 4px 14px; border: 0; border-radius: 999px; font: inherit; cursor: pointer; }

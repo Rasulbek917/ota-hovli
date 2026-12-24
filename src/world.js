@@ -2,6 +2,7 @@
 import * as THREE from "three";
 import { quality } from "./sifat.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { retry } from "./yuklash.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { height, noise, HALF, WORLD, SOLID } from "./layout.js";
 import { HOUSES } from "./houses.js";
@@ -37,7 +38,7 @@ export async function loadModels(names, onProgress) {
   const step = () => onProgress(++done / (names.length + SURFACE_STEPS));
   const textures = loadSurfaces(step);
   const entries = await Promise.all(names.map(async (name) => {
-    const gltf = await loader.loadAsync(`models/glb/${name}.glb`);
+    const gltf = await retry(() => loader.loadAsync(`models/glb/${name}.glb`));
     prepare(gltf);
     step();
     return [name, gltf.scene];
