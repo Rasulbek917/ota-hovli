@@ -130,7 +130,7 @@ const state = {
 };
 const keys = new Set();
 const map = makeMap();
-let hamroh, jarchi, court, night, usta, world, physics, hero, stable, herd, people, farmView, walker, rider, roof, coat, hats, tools, social, chat, work;
+let kit, hamroh, jarchi, court, night, usta, world, physics, hero, stable, herd, people, farmView, walker, rider, roof, coat, hats, tools, social, chat, work;
 let homes, law, crowd, events, bazaar, raid, panic;
 let questHud, wild, wood, hunt, savdo, avlod, horseVoices, birga;
 const sounds = new Sounds();
@@ -402,9 +402,11 @@ function film(then) {
   if (!state.ready || state.playing || state.cine) return;
   state.cine = true;
   playIntro({
-    camera, renderer, scene, hero, sounds,
+    camera, renderer, scene, hero, sounds, hats,
+    models: kit, fields: map.fields,
+    lights: { sky, sun, lamp, room: roomLight },
     name: life.profile ? `${life.profile.ism} ${life.profile.familiya}` : "",
-    speak: (text) => sayFree(text, { female: false, voice: 0, mood: "tinch", volume: 1 }),
+    speak: (text, voice) => sayFree(text, { female: false, volume: 1, ...voice }),
     frame(dt, look, time) {
       weather.update(dt, camera, look, false);
       light(look, time);
@@ -1889,6 +1891,7 @@ const names = [...new Set([
 
 try {
   const models = await loadModels(names, (p) => { $("percent").textContent = Math.round(p * 100); });
+  kit = models; // kirish kinosi aktyorlari shu modellardan yasaladi
   loading.firstChild.textContent = "Xarita va fizika tayyorlanmoqda… ";
   const cut = carveDoors(models); // eshik tabaqalari devordan ajratiladi
   const panes = cutPanes(models); // xira oyna plastinkalari shaffof shishaga almashtiriladi

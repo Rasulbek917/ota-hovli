@@ -339,6 +339,7 @@ body.cine #scene { position: fixed; inset: 0; }
 .kino-shade { position: absolute; inset: 0; background: #000; }
 .kino-text { position: absolute; z-index: 2; left: 0; right: 0; bottom: calc(9vh + 18px); margin: 0; padding: 0 24px; text-align: center; font-size: clamp(18px, 3.2vw, 32px); font-weight: 600; text-shadow: 0 2px 14px rgb(0 0 0 / .85), 0 0 3px rgb(0 0 0 / .8); }
 .kino-text.on { animation: kino-in .9s ease-out both; }
+.kino-who { display: block; margin-bottom: 4px; color: #ffe3b0; font-size: .68em; letter-spacing: .14em; text-transform: uppercase; }
 .kino-title { position: absolute; z-index: 2; left: 0; right: 0; top: 17vh; text-align: center; animation: kino-in 1.8s ease-out both; }
 .kino-title[hidden] { display: none; }
 .kino-title strong { display: block; font-family: Georgia, "Times New Roman", serif; font-size: clamp(48px, 11vw, 140px); line-height: 1; letter-spacing: .04em; color: #ffe3b0; text-shadow: 0 6px 34px rgb(0 0 0 / .75); }
