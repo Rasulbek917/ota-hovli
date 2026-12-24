@@ -1,4 +1,4 @@
-base.obj, *.target.gz, *_solid.json.gz
+base.obj, *.target.gz, *_solid.json.gz, weights.json.gz (rigs/standard/weights.default.json, o'yin suyaklariga yig'ilgan)
 MakeHuman / MPFB 2.0.18 ma'lumotlaridan (https://github.com/makehumancommunity/mpfb2).
 Bu fayllar (basemesh, targets, JSON mesh ma'lumotlari) CC0 1.0 Universal ostida chiqarilgan:
 https://github.com/makehumancommunity/mpfb2/blob/master/LICENSE.md, "C. The license for the bundled assets".

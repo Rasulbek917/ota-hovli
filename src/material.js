@@ -218,8 +218,34 @@ export class Surface extends THREE.MeshStandardMaterial {
         if (painted && vSurf2.z > 0.5) {
           float fold = wNoise(vec2(vBind.x * 17.0 + vBind.z * 11.0, vBind.y * 3.5));
           float weave = wNoise(vec2((vBind.x + vBind.z) * 190.0, vBind.y * 190.0));
-          float stripe = smoothstep(0.3, 0.7, abs(fract(atan(vBind.x, vBind.z) * 2.22817) - 0.5) * 2.0);
-          diffuseColor.rgb *= (0.8 + 0.38 * fold) * (0.91 + 0.18 * weave) * (0.9 + 0.17 * stripe);
+          // naqsh koordinatasi: gavda atrofida yoki (qo'lda) yeng atrofida aylanma
+          float axis = vBind.y > 1.16 ? 0.18 + (1.46 - vBind.y) * 0.37 : 0.29 + (1.16 - vBind.y) * 0.17;
+          bool sleeve = vBind.y > 0.9 && abs(vBind.x) > axis - 0.07;
+          float turn = (sleeve ? atan(vBind.z, abs(vBind.x) - axis) : atan(vBind.x, vBind.z)) * 0.1591549;
+          float sharp = 1.0 - smoothstep(0.22, 0.6, length(fwidth(vBind)) / 0.03); // uzoqda miltillamasin
+          if (vSurf2.z > 2.5) {
+            // atlas: chetlari yoyilgan "alanga" naqshlari
+            float column = turn * (sleeve ? 5.0 : 13.0);
+            float cell = floor(column);
+            float ragged = (wNoise(vec2(column * 9.0, vBind.y * 45.0)) - 0.5) * 0.32;
+            float row = vBind.y / 0.15 + mod(cell, 2.0) * 0.5 + ragged;
+            float spot = abs(fract(column) - 0.5 + ragged * 0.35) + abs(fract(row) - 0.5) * 0.9;
+            vec3 base = diffuseColor.rgb;
+            vec3 cream = vec3(0.72, 0.6, 0.42) * surfAlbedo;
+            vec3 other = mix(base.gbr, base.brg, mod(floor(row), 2.0)) * 1.15;
+            vec3 pattern = spot < 0.24 ? other : spot < 0.4 ? cream : spot < 0.47 ? base * 0.25 : base;
+            diffuseColor.rgb = mix(mix(base, cream, 0.12), pattern, sharp);
+          } else if (vSurf2.z > 1.5) {
+            // beqasam: ensiz och va to'q yo'llar
+            float band = fract(turn * (sleeve ? 9.0 : 26.0));
+            float light = step(0.08, band) * step(band, 0.17);
+            float dark = step(0.3, band) * step(band, 0.56);
+            float line = step(0.42, band) * step(band, 0.45);
+            vec3 cloth = diffuseColor.rgb;
+            vec3 woven = cloth * (1.0 - 0.42 * dark) + vec3(0.34, 0.29, 0.18) * light + cloth * 1.3 * line;
+            diffuseColor.rgb = mix(cloth * 0.94, woven, sharp);
+          }
+          diffuseColor.rgb *= (0.8 + 0.38 * fold) * (0.91 + 0.18 * weave);
           diffuseColor.rgb = max(diffuseColor.rgb, vec3(0.018)); // qora mato soyada o'pirilib ko'rinmasin
         }`)
       .replace("#include <roughnessmap_fragment>", "float roughnessFactor = painted ? clamp(vSurf2.x * surfOrm.g, 0.05, 1.0) : roughness;")
@@ -391,7 +417,8 @@ export function prepare(gltf, name) {
     const tint = new THREE.Color().setRGB(...(info.tint ?? [0.8, 0.8, 0.8]), THREE.SRGBColorSpace);
     const layer = info.set ? SETS.indexOf(info.set) : PLAIN;
     fill(geometry, "surf", [tint.r, tint.g, tint.b, layer + 2]);
-    fill(geometry, "surf2", [info.rough ?? 0.9, info.metal ?? 0, info.cloth ? 1 : 0]);
+    // 1: mato, 2: beqasam chopon, 3: atlas ko'ylak
+    fill(geometry, "surf2", [info.rough ?? 0.9, info.metal ?? 0, !info.cloth ? 0 : material.name === "kiyim_qizil" ? 3 : 2]);
     if (material.name === "kiyim_qizil") geometry.userData.female = true;
     if (/^(yung|jun)_/.test(material.name)) coat(geometry, material.name);
     if (material.name === "teri") blush(geometry, name === "odam" || name === "qishloqi");

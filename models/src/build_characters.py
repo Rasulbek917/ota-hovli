@@ -17,6 +17,7 @@ import build_village as v
 from build_village import PI, blob, box, lathe, tube
 from build_village2 import ear, feather, on, organic
 import asos
+import kiyim
 import materials
 from materials import M
 
@@ -79,40 +80,117 @@ def wrinkle(ob, depth, folds=()):
 
 
 # ---------------------------------------------------------------- odam
-def skirt(bones, length=0.38, open_front=True, flare=1.0):
-    """Chopon yoki koylak etagi: son suyaklariga ergashadi."""
-    seg, rows = 56, 16
-    bm = bmesh.new()
-    grid = []
-    for j in range(rows + 1):
-        t = j / rows
-        z = 1.06 - length * t
-        row = []
-        for k in range(seg + 1):
-            gap = 0.09 + 0.2 * t if open_front else 0.0
-            a = -PI / 2 + gap + (2 * PI - 2 * gap) * k / seg
-            fold = 1 + 0.06 * t * math.sin(a * 11 + 2.2 * math.sin(a * 3)) + 0.025 * t * math.sin(a * 23)
-            rx, ry = (0.172 + 0.028 * t * flare) * fold, (0.134 + 0.04 * t * flare) * fold
-            row.append(bm.verts.new((rx * math.cos(a), ry * math.sin(a), z)))
-        grid.append(row)
-    for a, b in zip(grid, grid[1:]):
-        for k in range(seg):
-            bm.faces.new((a[k], a[k + 1], b[k + 1], b[k]))
-    hem = [p.co.copy() for p in grid[-1]]
-    edge_a = [row[0].co.copy() for row in grid]
-    edge_b = [row[-1].co.copy() for row in grid]
-    ob = v._obj(bm, smooth=True)
-    pieces = [ob, tube(hem, 0.012, 6), tube(edge_a, 0.012, 6), tube(edge_b, 0.012, 6)]
-    ob = v.join(pieces, "etak")
-    groups = {n: ob.vertex_groups.new(name=n) for n in ("hips", "thighL", "thighR")}
-    for vert in ob.data.vertices:
-        x, z = vert.co.x, vert.co.z
-        follow = max(0.0, min(1.0, (1.0 - z) / 0.3)) * 0.9
-        left = max(0.0, min(1.0, 0.5 + x / 0.16))
-        for n, w in (("hips", 1 - follow), ("thighL", follow * left), ("thighR", follow * (1 - left))):
-            if w > 0.005:
-                groups[n].add([vert.index], w, "REPLACE")
-    return ob
+def gauss(v, c, s):
+    return math.exp(-((v - c) / s) ** 2)
+
+
+def wedge(z):
+    """Erkak choponining ochiq yoqasi: balandlikka qarab yarim kenglik."""
+    return max(0.0, min(1.0, (z - 1.17) / 0.32)) * 0.06
+
+
+def top_garment(form, name, female, extra=0.0, open_to=None):
+    """Ko'ylak yoki chopon tepasi (yeng bilan). open_to(z): old tomoni shu kenglikda ochiq."""
+    arm = lambda i: form.share(i, "upperarm", "forearm", "hand")
+
+    def mean(face, fn):
+        return sum(fn(i) for i in face) / len(face)
+
+    def keep(face, c):
+        if mean(face, lambda i: form.share(i, "hand")) > 0.5 or mean(face, lambda i: form.share(i, "neck", "head")) > 0.45:
+            return False
+        if mean(face, arm) > 0.5:
+            return c.z > 0.925
+        if open_to and c.y < 0 and abs(c.x) < open_to(c.z):
+            return False
+        return c.z > 1.02
+
+    def gap(i, co):
+        if arm(i) > 0.5:  # yeng bilakka qarab kengayadi
+            d = (0.01 + 0.015 * kiyim.smooth01(1.36, 0.96, co.z)) if female else (0.011 + 0.012 * kiyim.smooth01(1.32, 0.98, co.z))
+        else:
+            d = (0.017 + 0.022 * gauss(co.z, 1.13, 0.14)) if female else (0.015 + 0.014 * gauss(co.z, 1.1, 0.13))
+            d -= 0.004 * kiyim.smooth01(1.42, 1.5, co.z)
+        return d + extra
+
+    index = None
+    if not female and not open_to:
+        index = lambda c, n: 1 if n.y < -0.2 and c.z > 1.17 and abs(c.x) < wedge(c.z) else 0
+    ob = kiyim.garment(form, name, keep, gap, index=index)
+    return wrinkle(ob, 0.0034, ((1.16, 0.045), (0.955, 0.03), (1.1, 0.04)))
+
+
+def pants(form, female):
+    def keep(face, c):
+        return 0.34 < c.z < 1.06 and sum(form.share(i, "upperarm", "forearm", "hand") for i in face) / len(face) < 0.3
+
+    def gap(i, co):
+        loose = 0.012 + 0.016 * gauss(co.z, 0.62, 0.22)
+        return 0.006 + (loose - 0.006) * kiyim.smooth01(0.36, 0.46, co.z)
+
+    ob = kiyim.garment(form, "shim", keep, gap, rounds=6, index=lambda c, n: 1 if c.z > 0.66 else 0)
+    return wrinkle(ob, 0.003, ((0.52, 0.05), (0.42, 0.03)))
+
+
+def sash(form):
+    """Belbog': gavdaga o'ralgan enli mato, oldida tugun va ikki uchi."""
+    ring = lambda z, lift: [Vector(((r := form.radius(a, z, 0.12) + lift) * math.cos(a), r * math.sin(a), z))
+                            for a in (-PI / 2 + 2 * PI * k / 56 for k in range(57))]
+    band = kiyim._strip("belbog", [ring(1.022, 0.034), ring(1.036, 0.042), ring(1.058, 0.039), ring(1.08, 0.042), ring(1.094, 0.034)])
+    front = -(form.radius(-PI / 2, 1.055, 0.12) + 0.05)
+    return [band,
+            blob(0.03, (0.028, front, 1.052), (1.25, 0.65, 1.0), rough=0.12),
+            tube([(0.03, front - 0.008, 1.045), (0.052, front - 0.026, 0.95), (0.058, front - 0.034, 0.87)], [0.015, 0.02, 0.005], 8),
+            tube([(0.014, front - 0.008, 1.045), (0.0, front - 0.024, 0.955), (-0.012, front - 0.034, 0.9)], [0.013, 0.018, 0.005], 8)]
+
+
+def clothes(parts, bones, form, female, coat, extras):
+    """Ko'ylak/chopon, shim, etak, belbog' va bezaklar. Qaytadi: gavda matosi (o'rim soch uchun)."""
+    fine = []  # yupqa bezaklar soddalashtirilmaydi: parchalanib ketadi
+    trim = "mato_qora" if female else "mato_oq"
+    top = M(coat if female else coat + "|mato_oq", top_garment(form, "tana", female))
+    parts.append(top)
+
+    band, inner = kiyim.collar(top, female)
+    if not female:
+        for poly in band.data.polygons:
+            poly.material_index = 1 if poly.center.y < 0 and abs(poly.center.x) < wedge(1.51) else 0
+    fine.append(M(coat if female else coat + "|mato_oq", band))
+    fine.append(M(trim, kiyim.follow(tube(inner, 0.0042, 6, caps=False), top)))
+
+    if female:
+        fine.append(M("mato_sariq", kiyim.ribbon(top, lambda z: 0.0, 1.27, 1.47, -0.011, 0.011, steps=16)))
+    else:
+        for s in (-1, 1):  # yoqadan belgacha jiyak
+            fine.append(M("mato_sariq", kiyim.ribbon(top, lambda z, s=s: s * max(0.001, wedge(z)), 1.09, 1.49, -s * 0.012, s * 0.02)))
+    fine += M("mato_sariq" if not female else "mato_qora", kiyim.cuffs(top, form))
+
+    parts.append(M("mato_shim|" + coat, pants(form, female)))
+
+    hem_skirt, edges = (kiyim.skirt(form, 1.12, 0.2, 0.033, 0.13, False, waist=(0.12, 0.09)) if female else kiyim.skirt(form, 1.075, 0.68, 0.03, 0.04, True))
+    parts.append(M(coat, kiyim.sway(hem_skirt)))
+    parts.append(M("mato_sariq" if female else coat, kiyim.sway(tube(edges[0], 0.008, 6, caps=False))))
+    if not female:
+        fine += [M("mato_sariq", kiyim.sway(tube(edge, 0.008, 6))) for edge in edges[1:]]
+
+    if not female:
+        parts += rigid(M("mato_qizil", sash(form)), bones, "hips")
+    for ob in fine:
+        ob["yuz"] = True
+    parts += fine
+
+    if extras is not None:  # sandiqdan kiyiladigan uzun chopon
+        opening = lambda z: 0.012 + wedge(z) * 1.25
+        over = top_garment(form, "chopon_tepa", False, 0.015, opening)
+        long_skirt, long_edges = kiyim.skirt(form, 1.085, 0.4, 0.05, 0.09, True, folds=1.15)
+        pieces = [over, kiyim.sway(long_skirt)]
+        collar_over, inner_over = kiyim.collar(over, False, 0.018)
+        pieces += [collar_over, M("mato_sariq", kiyim.follow(tube(inner_over, 0.0045, 6, caps=False), over))]
+        for s in (-1, 1):
+            pieces.append(M("mato_sariq", kiyim.ribbon(over, lambda z, s=s: s * opening(z), 1.06, 1.47, s * 0.002, s * 0.026)))
+        pieces += [M("mato_sariq", kiyim.sway(tube(edge, 0.009, 6))) for edge in long_edges]
+        extras["chopon"] = M("kiyim_uzun", pieces)
+    return top
 
 
 # ---------------------------------------------------------------- bosh: haqiqiy odam asosi (asos.py)
@@ -131,10 +209,6 @@ def interp(v, pts):
         if v <= b:
             return x + (y - x) * (v - a) / (b - a)
     return pts[-1][1]
-
-
-def gauss(v, c, s):
-    return math.exp(-((v - c) / s) ** 2)
 
 
 def head_point(th, z, female, lift=0.0, detail=True):
@@ -307,69 +381,11 @@ def human(female=False, extras=None):
     parts = []
     coat = "kiyim_qizil" if female else ("kiyim_kok" if extras is not None else "kiyim_yashil")
 
-    # tana: kalta chopon
-    torso = organic([
-        lathe([(0.0, 0.9), (0.17, 0.91), (0.166, 1.0), (0.155, 1.08)], seg=24),
-        tube([(0, 0, 1.02), (0, 0, 1.2), (0, -0.005, 1.34)], [0.165, 0.17, 0.182], 20),
-        blob(0.182, (0, -0.002, 1.335), (1.18, 0.72, 1.08), rough=0),
-        blob(0.076, (0.182, 0, 1.41), (1.15, 0.95, 0.85), rough=0),
-        blob(0.076, (-0.182, 0, 1.41), (1.15, 0.95, 0.85), rough=0),
-        blob(0.062, (0.075, 0.008, 1.462), (1.7, 0.9, 0.62), rough=0),  # bo'yindan yelkaga qiyalik
-        blob(0.062, (-0.075, 0.008, 1.462), (1.7, 0.9, 0.62), rough=0),
-    ], 0.011, 3, 0.2)
-    wrinkle(torso, 0.0042, ((1.09, 0.05),))
-    parts.append(skin(M(coat, torso), bones, ["hips", "spine", "chest"]))
-    # tik yoqa: bo'yin tubini yopadi
-    neck_r = 0.06 if female else 0.068
-    stand = tube([(0, 0.008, 1.455), (0, 0.01, 1.495), (0, 0.012, 1.525)], [neck_r + 0.03, neck_r + 0.008, neck_r - 0.002], 24, caps=False)
-    stand["yuz"] = True  # soddalashtirilmaydi: yupqa halqa parchalanib ketadi
-    parts.append(skin(M(coat, stand), bones, ["chest", "neck"]))
-    hoshiya = []  # oldi pastroq; har balandlikda yoqa sirtining ustida yuradi
-    for a in range(33):
-        s, c = math.sin(a * PI / 16), math.cos(a * PI / 16)
-        z = 1.523 - 0.028 * max(0.0, -s) ** 2
-        r = neck_r + 0.001 + 0.01 * (1.525 - z) / 0.03
-        hoshiya.append((r * c, 0.012 + r * s, z))
-    yoqa = tube(hoshiya, 0.0065, 8, caps=False)
-    yoqa["yuz"] = True
-    parts.append(skin(M("mato_qora" if female else "mato_oq", yoqa), bones, ["chest", "neck"]))
-    # belbog va chopon yoqasi
-    belt = [tube([(0.17 * math.cos(a * PI / 16), 0.134 * math.sin(a * PI / 16), 1.04) for a in range(33)], 0.024, 8, caps=False),
-            blob(0.035, (0.03, -0.14, 1.035), (1.2, 0.7, 1), rough=0),
-            tube([(0.03, -0.155, 1.03), (0.055, -0.18, 0.93), (0.06, -0.188, 0.86)], [0.016, 0.02, 0.006], 8),
-            tube([(0.015, -0.155, 1.03), (0.0, -0.178, 0.94), (-0.01, -0.188, 0.89)], [0.014, 0.018, 0.006], 8)]
-    parts += rigid(M("mato_qizil", belt), bones, "hips")
-    for s in (-1, 1):
-        lapel = tube([on(torso, (s * x, -0.5, z), 0.004) for x, z in ((0.085, 1.485), (0.062, 1.42), (0.042, 1.3), (0.03, 1.18), (0.024, 1.07))], 0.012, 8)
-        parts.append(skin(M("mato_sariq", lapel), bones, ["hips", "spine", "chest"]))
-
-    if female:
-        # uzun koylak
-        parts.append(M(coat, skirt(bones, 0.84, False, 3.2)))
-    else:
-        parts.append(M(coat, skirt(bones)))
-        if extras is not None:
-            # sandiqdan kiyiladigan uzun chopon
-            long_coat = skirt(bones, 0.66, True, 2.6)
-            long_coat.data.transform(Matrix.Scale(1.09, 4, (1, 0, 0)) @ Matrix.Scale(1.11, 4, (0, 1, 0)))
-            shell = organic([
-                tube([(0, 0, 1.03), (0, 0, 1.2), (0, -0.005, 1.34)], [0.183, 0.188, 0.2], 20),
-                blob(0.197, (0, -0.002, 1.34), (1.18, 0.74, 1.06), rough=0),
-                blob(0.086, (0.18, 0, 1.415), (1.18, 1.0, 0.84), rough=0),
-                blob(0.086, (-0.18, 0, 1.415), (1.18, 1.0, 0.84), rough=0),
-                blob(0.075, (0.08, 0.008, 1.46), (1.75, 0.95, 0.62), rough=0),
-                blob(0.075, (-0.08, 0.008, 1.46), (1.75, 0.95, 0.62), rough=0),
-            ], 0.014, 3, 0.16)
-            pieces = [long_coat, skin(shell, bones, ["hips", "spine", "chest"])]
-            for side, x in (("L", 1), ("R", -1)):
-                sleeve = tube([(x * 0.21, 0, 1.44), (x * 0.265, 0.003, 1.3), (x * 0.292, 0.005, 1.16), (x * 0.308, -0.004, 1.06), (x * 0.33, -0.019, 0.93)],
-                              [0.086, 0.07, 0.06, 0.058, 0.05], 14, caps=False)
-                pieces.append(skin(sleeve, bones, ["upperarm" + side, "forearm" + side], 9))
-            extras["chopon"] = M("kiyim_uzun", pieces)
-
-    # bosh va bo'yin
     global BODY
     BODY = asos.Body(female)
+    top = clothes(parts, bones, kiyim.Form(BODY), female, coat, extras)
+
+    # bosh va bo'yin
     head, *face = yuz(female)
     parts.append(neck_weights(head))
     face.append(hair(female))
@@ -386,41 +402,21 @@ def human(female=False, extras=None):
         tail["bosh"] = True
         face.append(M("mato_yashil", tail))
         parts += rigid(face, bones, "head")
-        parts += rigid(braids(torso), bones, "chest")
-        arms_and_legs(parts, bones, coat)
+        parts += rigid(braids(top), bones, "chest")
+        hands_and_boots(parts, bones)
         return bones, parts
     face += doppi()
     parts += rigid(face, bones, "head")
-    arms_and_legs(parts, bones, coat)
+    hands_and_boots(parts, bones)
     return bones, parts
 
 
-def arms_and_legs(parts, bones, coat):
+def hands_and_boots(parts, bones):
     for side, s in (("L", 1), ("R", -1)):
-        first = len(parts)
-        arm = organic([
-            tube([(s * 0.13, 0.004, 1.44), (s * 0.196, 0, 1.405), (s * 0.245, 0.003, 1.3), (s * 0.275, 0.005, 1.16)], [0.052, 0.058, 0.054, 0.049], 16),
-            tube([(s * 0.275, 0.005, 1.16), (s * 0.29, -0.004, 1.07), (s * 0.314, -0.019, 0.91)], [0.049, 0.047, 0.035], 16),
-        ], 0.008, 3, 0.2)
-        wrinkle(arm, 0.0032, ((1.17, 0.05), (0.96, 0.035)))
-        parts.append(skin(M(coat, arm), bones, ["upperarm" + side, "forearm" + side], 9))
-        cuff = tube([(s * 0.3105, -0.017, 0.935), (s * 0.316, -0.021, 0.9)], 0.041, 16)
-        parts += rigid(M("mato_sariq", [cuff]), bones, "forearm" + side)
-        for ob in parts[first:]:
-            ob.data.transform(Matrix.Translation((s * 0.016, 0, 0)))
         along = Vector((s * 0.035, -0.025, -0.26)).normalized()
         hand = BODY.hand("l" if side == "L" else "r", Vector((s * 0.332, -0.021, 0.902)), along)
         parts.append(skin(hand, bones, ["hand" + side]))
 
-        leg = organic([
-            blob(0.098, (s * 0.092, 0.004, 0.925), rough=0),
-            tube([(s * 0.095, 0, 0.93), (s * 0.107, -0.008, 0.72), (s * 0.11, -0.012, 0.52)], [0.096, 0.08, 0.062], 18),
-            tube([(s * 0.11, -0.012, 0.52), (s * 0.11, -0.002, 0.42), (s * 0.11, 0.008, 0.3)], [0.062, 0.066, 0.056], 18),
-        ], 0.009, 3, 0.2)
-        wrinkle(leg, 0.003, ((0.52, 0.05), (0.4, 0.035)))
-        for poly in leg.data.polygons:  # etak ostidagi son kiyim rangida, chiqib qolsa bilinmaydi
-            poly.material_index = 1 if poly.center.z > 0.66 else 0
-        parts.append(skin(M("mato_shim|" + coat, leg), bones, ["thigh" + side, "shin" + side], 9))
         boot = organic([
             tube([(s * 0.11, 0.006, 0.38), (s * 0.11, 0.01, 0.2), (s * 0.11, 0.012, 0.09)], [0.066, 0.052, 0.055], 18),
             blob(0.054, (s * 0.11, -0.005, 0.062), (0.98, 1.25, 1.0), rough=0),
