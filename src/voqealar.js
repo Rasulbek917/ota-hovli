@@ -3,6 +3,7 @@ import * as THREE from "three";
 import { clone } from "three/addons/utils/SkeletonUtils.js";
 import { Hero } from "./actors.js";
 import { apply, caught, CHOICES, choose, deadline, DEBT, dueDay, left, morning, newStory, owed, pay, rivalWorth, rob, TOTAL, worth } from "./hikoya.js";
+import { ready, TRIP } from "./final.js";
 import { WET_TIME } from "./life.js";
 import { height } from "./layout.js";
 
@@ -100,6 +101,8 @@ export class Story {
         else out.push(el("p", "note", "Bu muddat uchun to‘lab bo‘lgansiz."));
         out.push(this.ui.row("Hamma pulni berish", `Hamyonda ${som(life.money)}`, "Berish", life.money > 0, () => this.give(life.money)));
       }
+      out.push(el("h3", "", "Shaharga yo‘l"));
+      out.push(el("p", "note", s.ended ? "Shaharga borib keldingiz. Qishloqdagi hayot davom etadi." : ready(life) ? "Mashina katta yo‘lda kutyapti: darvozadan chiqib, ko‘prikdan o‘ting va E bosing." : `Qarzni to‘liq uzing va qo‘lda ${som(TRIP)} yig‘ing${s.free ? ` (hozir ${som(life.money)})` : ""}. Shunda yakun boshlanadi.`));
       out.push(el("h3", "", "Mahalladagi o‘rningiz"));
       out.push(this.ui.row("Obro‘", s.honor >= 4 ? "Hurmatli yigit: bozorda narx foydangizga" : s.honor <= -3 ? "Yomon nom chiqqan: kam haq to‘lashadi" : "Oddiy", null));
       out.push(this.ui.row("Siz", som(worth(life)), null));

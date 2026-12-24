@@ -16,25 +16,31 @@ export const LENGTH = SHOTS.reduce((sum, s) => sum + s.seconds, 0);
 const el = (tag, className, text = "") => Object.assign(document.createElement(tag), { className, textContent: text });
 const calm = matchMedia("(prefers-reduced-motion: reduce)");
 
+/** Kirish videosi. */
+export function playIntro(stage, done) {
+  return playFilm(stage, { shots: SHOTS, label: "Kirish videosi", title: "Ota Hovli", subtitle: stage.name ? `${stage.name}ning hikoyasi` : "Qishloqdan shahargacha" }, done);
+}
+
 /**
  * Videoni chaladi, tugagach (yoki o'tkazib yuborilganda) done() chaqiriladi.
- * stage: {camera, renderer, scene, frame(dt, look, time), hero, sounds, speak(matn), name}
+ * stage: {camera, renderer, scene, frame(dt, look, time), hero, sounds, speak(matn)}
+ * Kadrda: from/to/look - kamera; flat - balandlik yerdan emas; hero - [x, z]; act(k, p) - har kadr harakati.
  */
-export function playIntro(stage, done) {
-  const { camera, renderer, scene, hero, sounds } = stage;
+export function playFilm(stage, film, done) {
+  const { camera, renderer, scene, hero, sounds } = stage, SHOTS = film.shots;
   const root = el("div", "kino"), shade = el("div", "kino-shade"), caption = el("p", "kino-text"), title = el("div", "kino-title"), skip = el("button", "kino-skip", "O‘tkazib yuborish ›");
-  title.append(el("strong", "", "Ota Hovli"), el("span", "", stage.name ? `${stage.name}ning hikoyasi` : "Qishloqdan shahargacha"));
+  title.append(el("strong", "", film.title), el("span", "", film.subtitle));
   title.hidden = true;
   skip.type = "button";
   root.setAttribute("role", "dialog");
-  root.setAttribute("aria-label", "Kirish videosi");
+  root.setAttribute("aria-label", film.label);
   root.append(shade, caption, title, skip);
   document.body.append(root);
   document.body.classList.add("cine");
 
   const home = { position: hero.root.position.clone(), turn: hero.root.rotation.y, visible: hero.root.visible };
   const from = new THREE.Vector3(), to = new THREE.Vector3(), look = new THREE.Vector3(), aim = new THREE.Vector3();
-  const spot = (v, [x, y, z]) => v.set(x, height(x, z) + y, z);
+  const spot = (v, [x, y, z]) => v.set(x, (SHOTS[index].flat ? 0 : height(x, z)) + y, z);
   let index = -1, t = 0, last = 0, over = false;
 
   function cut(i) {
@@ -46,11 +52,11 @@ export function playIntro(stage, done) {
     void caption.offsetWidth; // matn har kadrda qaytadan paydo bo'ladi
     caption.classList.add("on");
     title.hidden = !shot.title;
+    hero.root.visible = !!shot.hero;
     if (shot.hero) {
       const [x, z] = shot.hero;
-      hero.root.position.set(x, height(x, z), z);
-      hero.root.rotation.y = 0;
-      hero.root.visible = true;
+      hero.root.position.set(x, shot.flat ? 0 : height(x, z), z);
+      hero.root.rotation.y = shot.turn ?? 0;
     }
     stage.speak(shot.text);
   }
@@ -95,6 +101,7 @@ export function playIntro(stage, done) {
       look.lerpVectors(spot(aim, shot.look[0]), spot(to, shot.look[1]), k);
       camera.lookAt(look);
       hero.animate(dt, 0);
+      shot.act?.(k, p, dt);
       // qorayib almashadi
       shade.style.opacity = Math.max(1 - t / 0.6, shot.title ? 0 : 1 - (shot.seconds - t) / 0.45, 0).toFixed(2);
       stage.frame(dt, look, THREE.MathUtils.lerp(shot.time[0], shot.time[1], p));
