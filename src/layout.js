@@ -1,6 +1,7 @@
 // Xarita rejasi: yer balandligi va hamma narsaning joyi. (three yoki fizikaga bogliq emas)
 import { HOUSES } from "./houses.js";
 import { KANAL, MANBA, nearestChannel, nearDitch, pointAt } from "./suvtarmogi.js";
+import { buildCity, CITY, CITY_SOLID } from "./shahar-reja.js";
 
 export const WORLD = 600; // yer yarim olchami (m)
 export const LIMIT = 545; // yurish mumkin bolgan chegara
@@ -33,6 +34,7 @@ export function height(x, z) {
 // Model koordinatasida: ["b", x, z, yarim_en, yarim_boy, balandlik, pastki?, belgi?]
 // yoki ["c", x, z, radius, balandlik, pastki?, belgi?]. belgi: "in" - faqat fizika, "keep" - faqat hayvon/otlar.
 export const SOLID = {
+  ...CITY_SOLID,
   // uylar: devor, pol, zina va ustunlar (houses.js)
   ...Object.fromEntries(Object.entries(HOUSES).map(([name, house]) => [name, house.solids])),
   karavot: [["b", 0, 0, 0.64, 1.1, 0.75]],
@@ -314,7 +316,7 @@ export function makeMap() {
   road(-390, 390, 22, 26);
   for (const z of [-100, 148]) road(-352, 352, z - 1.6, z + 1.6);
   for (const z of [-38, 86]) road(-193.6, 193.6, z - 1.6, z + 1.6);
-  for (const x of [-192, -64, 64, 192]) road(x - 1.6, x + 1.6, -345, 345);
+  for (const x of [-192, -64, 64, 192]) road(x - 1.6, x + 1.6, x === 64 ? CITY.z1 : -345, 345);
   for (const x of [-128, 128]) road(x - 1.6, x + 1.6, -102, 150);
   road(-1.8, 1.8, 7, 340);
   road(-1.6, 1.6, -102, -38);
@@ -366,5 +368,7 @@ export function makeMap() {
   for (let i = items.length - 1; i >= 0; i--)
     if (!clear.has(items[i].name) && nearDitch(items[i].x, items[i].z, items[i].name === "terak" || items[i].name === "urik" || items[i].name === "archa" ? 1.9 : 1.5)) items.splice(i, 1);
   places.push(["Suv boshi (bosh hovuz)", MANBA.x - 14, MANBA.x + 14, MANBA.z - 14, MANBA.z + 14]);
+  // devorli shahar va qo'rg'onlar oxirida quriladi: qolgan qishloq o'zgarmaydi
+  buildCity({ items, fields, roads, places, put, plot, loose });
   return { items, dynamics, fields, roads, animals, horses, hives, plots, places };
 }

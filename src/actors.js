@@ -564,8 +564,17 @@ export class Hero {
   }
 
   /** Ot ustida. gait: "walk" | "trot" | "canter" | "gallop"; air: -1..1 sakrashda. */
-  ride(speed, phase, gait = "walk", air = 0) {
-    this.apply(rideAngles(speed, phase, gait, air));
+  ride(speed, phase, gait = "walk", air = 0, slash) {
+    const angles = rideAngles(speed, phase, gait, air);
+    if (slash !== undefined) {
+      // egarda qilich chopish: o'ng qo'l yelka ortiga ko'tarilib, qiya tushadi
+      const ease = (a, b) => THREE.MathUtils.smoothstep(slash, a, b);
+      const back = ease(0, 0.4) - ease(0.4, 0.6), out = ease(0.4, 0.6) - ease(0.74, 1);
+      angles.spine = [(angles.spine?.[0] ?? 0) + out * 0.25, back * 0.45 - out * 0.55];
+      angles.upperarmR = [-0.4 - back * 2.1 - out * 1.0, 0, -0.25 - back * 0.5 + out * 0.2];
+      angles.forearmR = [-0.8 - back * 0.9 + out * 0.6];
+    }
+    this.apply(angles);
     this.rig.bones.hips.node.position.y += rideLift(speed, phase, gait, air);
   }
 

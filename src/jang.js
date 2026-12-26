@@ -1,11 +1,12 @@
 // Qo'shin: bozorda yigit yollanadi, ortingizdan yuradi va to'rt buyruqni bajaradi; qishloq chetida
-// o'g'rilar to'dasi qarorgoh quradi. Jangda hech kim o'lmaydi: yiqilgani hushidan ketadi, g'olib tomon
+// o'g'rilar to'dasi qarorgoh quradi. Dushman to'dalari (qarorgoh, qo'rg'on, lashkar) bitta qoidada jang qiladi. Jangda hech kim o'lmaydi: yiqilgani hushidan ketadi, g'olib tomon
 // uni asir oladi. Har kuni maosh to'lanmasa, yigit ketib qoladi.
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { clone as cloneSkinned } from "three/addons/utils/SkeletonUtils.js";
 import { Hero } from "./actors.js";
 import { height } from "./layout.js";
+import { CITY } from "./shahar-reja.js";
 import { clay } from "./world.js";
 import { retry } from "./yuklash.js";
 
@@ -13,11 +14,14 @@ export const MEN = {
   yigit: { name: "Yigit", hp: 70, power: 12, price: 25000, wage: 5000, note: "Yashil chopon, xanjar. Arzon, lekin zirhsiz." },
   sipoh: { name: "Sipoh", hp: 100, power: 17, price: 90000, wage: 14000, shield: true, note: "Ko‘k chopon, qilich va qalqon." },
   navkar: { name: "Navkar", hp: 130, power: 23, price: 180000, wage: 25000, shield: true, armor: 0.7, note: "Zanjirli sovut, dubulg‘a, qilich va qalqon." },
+  suvori: { name: "Suvori", model: "navkar", hp: 150, power: 27, price: 420000, wage: 45000, shield: true, armor: 0.7, mounted: true, note: "Otliq navkar: otda yuradi va otdan turib chopadi." },
 };
-const FOES = {
+export const FOES = {
   qaroqchi: { name: "Qaroqchi", hp: 60, power: 8, bounty: 12000 },
   kallakesar: { name: "Kallakesar", hp: 85, power: 12, bounty: 20000 },
   ataman: { name: "To‘da boshi", hp: 150, power: 18, shield: true, armor: 0.8, bounty: 60000 },
+  lashkar: { name: "Lashkar", hp: 95, power: 15, shield: true, bounty: 24000 },
+  bek: { name: "Qora Bek", model: "ataman", hp: 280, power: 26, shield: true, armor: 0.7, bounty: 260000 },
 };
 const ORDERS = [
   ["yur", "Yur", "KeyY", "Y", "Ortimdan yuringlar!"],
@@ -25,8 +29,7 @@ const ORDERS = [
   ["hujum", "Hujum", "KeyU", "U", "Hujum! Olg‘a!"],
   ["himoya", "Himoya", "BracketRight", "]", "Atrofimni o‘rab turinglar!"],
 ];
-const NAMES = ["Alisher", "Bekzod", "Davron", "Eldor", "Farrux", "G‘ayrat", "Husan", "Islom", "Jasur", "Kamol", "Lochin", "Mirzo", "Nodir", "Otabek", "Po‘lat", "Rustam", "Sanjar", "Temur", "Ulug‘bek", "Xurshid"];
-const LIMIT = 10;
+export const NAMES = ["Alisher", "Bekzod", "Davron", "Eldor", "Farrux", "G‘ayrat", "Husan", "Islom", "Jasur", "Kamol", "Lochin", "Mirzo", "Nodir", "Otabek", "Po‘lat", "Rustam", "Sanjar", "Temur", "Ulug‘bek", "Xurshid"];
 const STAND = [[57, 41], [60, 37], [57, 50], [4, 41]]; // bozor chetidagi joy (bo'shi tanlanadi)
 const PLAYER_POWER = 28;
 
@@ -42,6 +45,7 @@ const faces = (a, yaw, b, min = 0.35) => {
 };
 
 const loader = new GLTFLoader();
+const up = new THREE.Vector3();
 const looks = new Map();
 
 /** Jangchi modeli: o'z teksturasi bilan, bir marta o'qiladi. */
@@ -95,8 +99,8 @@ export class Army {
     Object.assign(this, { scene, work, life, physics, ui, hero, hooks });
     this.data = life.army ??= { men: [], order: "yur", day: life.day, captured: [], next: 0 };
     this.units = []; // sahnadagi yigitlar (data.men tartibida)
-    this.foes = [];
-    this.camp = null;
+    this.groups = []; // dushman to'dalari
+    this.guards = []; // bir joyda turadigan o'z askarlar (shahar va qo'rg'on soqchilari)
     this.clock = 0;
     this.sword = blade(hero);
     this.stand = null;
@@ -105,6 +109,9 @@ export class Army {
   }
 
   get now() { return this.life.day + this.life.time; }
+  get camp() { return this.groups.find((g) => g.kind === "camp") ?? null; }
+  get foes() { return this.groups.flatMap((g) => g.foes); }
+  get limit() { return this.hooks.limit?.() ?? 10; }
   get player() { return this.hooks.player(); }
 
   // ---------------------------------------------------------------- sahna
@@ -148,13 +155,18 @@ export class Army {
 
   /** Yigit yoki o'g'ri: yo'l topish (work.go) kutadigan shakl. */
   actor(kind, stats, side) {
-    const unit = { kind, side, stats, body: null, path: null, indoors: false, speed: 0, cool: rand(0, 0.8), swing: 0, stun: 0, fall: 0, hp: stats.hp, phase: Math.random() * 9 };
-    this.body(kind).then((body) => {
+    const unit = { kind, side, stats, body: null, horse: null, ground: null, path: null, indoors: false, speed: 0, cool: rand(0, 0.8), swing: 0, stun: 0, fall: 0, hp: stats.hp, phase: Math.random() * 9 };
+    this.body(stats.model ?? kind).then((body) => {
       if (unit.gone) return this.scene.remove(body.root);
       unit.body = body;
       const at = unit.at ?? this.behind(this.units.indexOf(unit));
       body.root.position.set(at.x, height(at.x, at.z), at.z);
       body.root.rotation.y = at.yaw ?? this.player.rotation.y;
+      if (stats.mounted) {
+        unit.horse = this.hooks.horse();
+        unit.horse.root.position.copy(body.root.position);
+        this.scene.add(unit.horse.root);
+      }
       this.physics.actor([[0, 0, 0.27]], 1.75, () => (!unit.gone && unit.hp > 0 && body.root.visible ? body.root : null));
     }).catch(() => this.hooks.toast("Jangchi modeli yuklanmadi. Internetni tekshiring.", 5));
     return unit;
@@ -172,12 +184,28 @@ export class Army {
   dispose(unit) {
     unit.gone = true;
     if (unit.body) this.scene.remove(unit.body.root);
+    if (unit.horse) this.scene.remove(unit.horse.root);
+  }
+
+  /** Bir joyda turadigan o'z askar. at: {x, z, yaw} */
+  guard(kind, at, man) {
+    const unit = this.actor(kind, MEN[kind], 0);
+    unit.at = unit.home = at;
+    unit.man = man;
+    if (man) unit.hp = Math.max(1, man.hp ?? unit.hp);
+    this.guards.push(unit);
+    return unit;
+  }
+
+  unguard(unit) {
+    this.dispose(unit);
+    this.guards.splice(this.guards.indexOf(unit), 1);
   }
 
   // ---------------------------------------------------------------- yollash
   hire(kind) {
     const type = MEN[kind], men = this.data.men;
-    if (men.length >= LIMIT || this.life.money < type.price) return;
+    if (men.length >= this.limit || this.life.money < type.price) return;
     this.life.money -= type.price;
     const used = new Set([...men, ...this.data.captured].map((m) => m.name)), name = pick(NAMES.filter((n) => !used.has(n))) ?? pick(NAMES);
     const man = { kind, name, hp: type.hp };
@@ -206,10 +234,10 @@ export class Army {
     const ui = this.ui, out = [], men = this.data.men;
     const head = (text) => Object.assign(document.createElement("h3"), { textContent: text });
     const note = (text) => Object.assign(document.createElement("p"), { className: "note", textContent: text });
-    out.push(note(`Qo‘shin: ${men.length}/${LIMIT} · pulingiz ${som(this.life.money)} · kunlik maosh ${som(this.wages)}`));
+    out.push(note(`Qo‘shin: ${men.length}/${this.limit} · pulingiz ${som(this.life.money)} · kunlik maosh ${som(this.wages)}`));
     out.push(head("Yollash"));
     for (const [kind, type] of Object.entries(MEN)) {
-      out.push(ui.row(`${type.name} — ${som(type.price)}`, `${type.note} Maosh: kuniga ${som(type.wage)}.`, "Yollash", men.length < LIMIT && this.life.money >= type.price, () => this.hire(kind)));
+      out.push(ui.row(`${type.name} — ${som(type.price)}`, `${type.note} Maosh: kuniga ${som(type.wage)}.`, "Yollash", men.length < this.limit && this.life.money >= type.price, () => this.hire(kind)));
     }
     if (men.length) {
       out.push(head("Qo‘shiningiz"));
@@ -281,7 +309,8 @@ export class Army {
       const x = from.x + Math.sin(a) * d, z = from.z + Math.cos(a) * d;
       // suv bo'yida emas: ariq ortidagi odamga yo'l qidirish qimmat, jang ham tiqilib qoladi
       const wet = [0, 1, 2, 3, 4, 5, 6, 7].some((n) => this.hooks.dry && !this.hooks.dry(x + Math.sin(n * 0.785) * 12, z + Math.cos(n * 0.785) * 12));
-      if (wet || gap({ x, z }, this.player.position) < 45 || !this.open(x, z, 7)) continue;
+      const town = x > CITY.x0 - 15 && x < CITY.x1 + 15 && z > CITY.z0 - 15 && z < CITY.z1 + 15;
+      if (town || wet || gap({ x, z }, this.player.position) < 45 || !this.open(x, z, 7)) continue;
       return this.pitch(x, z);
     }
     this.data.next = this.now + 0.02;
@@ -310,24 +339,40 @@ export class Army {
     // chodir: ikki yog'och va tashlangan mato
     add(new THREE.ConeGeometry(1.5, 1.7, 4, 1, true).rotateY(Math.PI / 4), 0x6f5a41, -3.2, 2.4, 0.85);
     this.scene.add(group);
-    const size = Math.min(8, Math.max(2, this.data.men.length + 1));
-    this.camp = { x, z, group, engaged: false, size };
-    this.foes = [];
-    for (let i = 0; i < size; i++) {
-      const kind = i === 0 && this.data.men.length >= 3 ? "ataman" : i % 2 ? "kallakesar" : "qaroqchi";
-      const foe = this.actor(kind, FOES[kind], 1);
-      const a = (i / size) * Math.PI * 2 + 0.4, r = 1.9 + (i % 2) * 0.7;
-      foe.at = { x: x + Math.cos(a) * r, z: z + Math.sin(a) * r, yaw: turn({ x: x + Math.cos(a) * r, z: z + Math.sin(a) * r }, { x, z }) };
-      foe.home = foe.at;
-      foe.seated = i % 3 === 1;
-      this.foes.push(foe);
-    }
+    const size = Math.min(10, Math.max(2, this.data.men.length + 1));
+    const kinds = Array.from({ length: size }, (_, i) => (i === 0 && this.data.men.length >= 3 ? "ataman" : i % 2 ? "kallakesar" : "qaroqchi"));
+    this.addGroup({ kind: "camp", x, z, kinds, prop: group, seated: true });
     this.hooks.toast(`Xabar keldi: o‘g‘rilar to‘dasi (${size} kishi) ${this.where()} qarorgoh qurdi. Xaritada qizil belgi.`, 9);
   }
 
-  where() {
-    if (!this.camp) return "";
-    const p = this.player.position, dx = this.camp.x - p.x, dz = this.camp.z - p.z;
+  /** Yangi dushman to'dasi: aylana bo'lib turadi. leash - shuncha uzoqlashsangiz jang tugaydi. */
+  addGroup({ kind, x, z, kinds, prop = null, seated = false, radius = 1.9, leash = 60, sight = 17, ...more }) {
+    const group = { kind, x, z, prop, leash, sight, engaged: false, size: kinds.length, foes: [], ...more };
+    kinds.forEach((type, i) => {
+      const foe = this.actor(type, FOES[type], 1);
+      const a = (i / kinds.length) * Math.PI * 2 + 0.4, r = radius + (i % 2) * 0.7;
+      const at = { x: x + Math.cos(a) * r, z: z + Math.sin(a) * r };
+      foe.offset = { x: at.x - x, z: at.z - z };
+      foe.at = foe.home = { ...at, yaw: turn(at, { x, z }) };
+      foe.seated = seated && i % 3 === 1;
+      foe.group = group;
+      group.foes.push(foe);
+    });
+    this.groups.push(group);
+    return group;
+  }
+
+  removeGroup(group) {
+    const i = this.groups.indexOf(group);
+    if (i < 0) return;
+    if (group.prop) this.scene.remove(group.prop);
+    group.foes.forEach((f) => this.dispose(f));
+    this.groups.splice(i, 1);
+  }
+
+  where(at = this.camp) {
+    if (!at) return "";
+    const p = this.player.position, dx = at.x - p.x, dz = at.z - p.z;
     const sides = ["janubda", "janubi-sharqda", "sharqda", "shimoli-sharqda", "shimolda", "shimoli-g‘arbda", "g‘arbda", "janubi-g‘arbda"];
     return `${Math.round(Math.hypot(dx, dz))} m ${sides[(Math.round(Math.atan2(dx, dz) / (Math.PI / 4)) + 8) % 8]}`;
   }
@@ -348,11 +393,7 @@ export class Army {
   }
 
   clearCamp() {
-    if (!this.camp) return;
-    this.scene.remove(this.camp.group);
-    this.foes.forEach((f) => this.dispose(f));
-    this.foes = [];
-    this.camp = null;
+    if (this.camp) this.removeGroup(this.camp);
   }
 
   // ---------------------------------------------------------------- jang
@@ -370,17 +411,31 @@ export class Army {
   /** Qahramon qilichi tegdi. */
   strike(foe) {
     if (!foe || foe.hp <= 0 || gap(this.player.position, foe.body.root.position) > 2.4) return;
-    if (this.camp) this.camp.engaged = true;
+    foe.group.engaged = true;
     this.damage(foe, PLAYER_POWER * rand(0.85, 1.2), this.player.position);
   }
 
+  /** Otda chopib o'tib urish: oldi va o'ng tomondagi hamma dushmanga, tezlik qancha katta bo'lsa shuncha kuchli. */
+  charge(yaw, speed) {
+    const p = this.player.position;
+    let hit = 0;
+    for (const f of this.foes) {
+      if (!f.body || f.hp <= 0 || hit >= 2) continue;
+      const q = f.body.root.position;
+      if (gap(p, q) > 3.4 || !faces(p, yaw, q, -0.4)) continue;
+      f.group.engaged = true;
+      this.damage(f, PLAYER_POWER * rand(0.9, 1.2) * (1 + Math.min(12, speed) / 9), p);
+      hit++;
+    }
+  }
+
   get armed() {
-    return !!this.camp && this.foes.some((f) => f.hp > 0 && f.body && gap(f.body.root.position, this.player.position) < 22);
+    return this.groups.some((g) => g.won === undefined && g.foes.some((f) => f.hp > 0 && f.body && gap(f.body.root.position, this.player.position) < 22));
   }
 
   damage(unit, amount, from) {
     const p = unit.body.root.position, front = faces(p, unit.body.root.rotation.y, from, 0.3);
-    const guard = unit.side === 0 && this.data.order === "himoya";
+    const guard = unit.side === 0 && (this.data.order === "himoya" || !!unit.home);
     const block = front ? (unit.stats.shield ? (guard ? 0.7 : 0.35) : guard ? 0.3 : 0.08) : 0;
     if (Math.random() < block) return this.hooks.sound?.("qalqon", p, 40);
     this.hooks.sound?.(Math.random() < 0.6 ? "qilich" : "musht", p, 40);
@@ -407,7 +462,7 @@ export class Army {
       else if (path?.points.length) { x = path.x; z = path.z; }
       else { unit.speed = 0; return false; }
     }
-    return this.work.go(unit, x, z, dt, speed, reach);
+    return this.work.go(unit, x, z, dt, unit.horse ? speed * 2 : speed, reach);
   }
 
   /** Bitta jangchining kadri: nishonga yaqinlashadi va uradi. */
@@ -421,7 +476,7 @@ export class Army {
       unit.swing -= dt;
       if (!unit.hit && t > 0.55) {
         unit.hit = true;
-        if (d < 2.1) {
+        if (d < (unit.horse ? 2.9 : 2.1)) {
           const power = unit.stats.power * rand(0.8, 1.2);
           if (target) this.damage(target, power, p);
           else this.hooks.hurt(Math.max(3, Math.round(power * 0.55)), p.x, p.z);
@@ -430,7 +485,7 @@ export class Army {
       if (unit.swing <= 0) unit.cool = rand(0.5, 1.3);
       return;
     }
-    if (d > 1.35) {
+    if (d > (unit.horse ? 2 : 1.35)) {
       // yaqinlashganda raqibning o'z tomonidagi bo'sh joyiga boradi: ustma-ust tiqilmaydi
       const side = d < 6 ? Math.atan2(p.x - at.x, p.z - at.z) + Math.sin(unit.phase * 7) * 0.9 : 0;
       this.walk(unit, at.x + (d < 6 ? Math.sin(side) * 0.9 : 0), at.z + (d < 6 ? Math.cos(side) * 0.9 : 0), dt, d > 6 ? 4.6 : 2.6, d < 6 ? 0.2 : 1.1);
@@ -545,14 +600,14 @@ export class Army {
     if (this.busy(foe, dt)) return;
     const body = foe.body, p = body.root.position;
     if (chase) {
-      const man = this.pickFoe(foe, this.units, 30, p);
+      const man = this.pickFoe(foe, this.guards.length ? [...this.units, ...this.guards] : this.units, 30, p);
       const toPlayer = this.hooks.down() ? Infinity : gap(p, player);
       // yaqinroq nishon: yigit yoki qahramonning o'zi
       if (man && gap(p, man.body.root.position) < toPlayer + 0.5) return this.fight(foe, man, man.body.root.position, dt);
       if (toPlayer < 40) return this.fight(foe, null, player, dt);
     }
     const home = foe.home;
-    if (gap(p, home) > 0.6) {
+    if (gap(p, home) > (foe.group.kind === "band" ? 0.3 : 0.6)) {
       this.walk(foe, home.x, home.z, dt, 1.6, 0.4);
       body.animate(dt, foe.speed);
       return;
@@ -565,13 +620,17 @@ export class Army {
 
   /** Qahramon hushidan ketdi: o'g'rilar pulni olib, yiqilgan yigitlarni asir qiladi. */
   playerDown() {
-    if (!this.camp?.engaged) return;
+    const fought = this.groups.filter((g) => g.engaged);
+    if (!fought.length) return;
     const loot = Math.round(this.life.money * 0.2);
     this.life.money -= loot;
     const taken = this.capture();
-    this.hooks.toast(`O‘g‘rilar ustun keldi: ${som(loot)} olib qochishdi${taken ? `, ${taken} asirga tushdi` : ""}. Kuch yig‘ib, qaytadan boring.`, 9);
-    this.clearCamp();
-    this.data.next = this.now + 0.6;
+    this.hooks.toast(`Dushman ustun keldi: ${som(loot)} olib qochishdi${taken ? `, ${taken} asirga tushdi` : ""}. Kuch yig‘ib, qaytadan boring.`, 9);
+    for (const group of fought) {
+      group.onLose?.();
+      if (group.kind === "camp") this.data.next = this.now + 0.6;
+      this.removeGroup(group);
+    }
     this.hooks.changed();
   }
 
@@ -589,30 +648,33 @@ export class Army {
 
   /** Yiqilganlar turadi. */
   revive() {
-    for (const u of this.units) {
+    for (const u of [...this.units, ...this.guards]) {
       if (u.hp > 0) continue;
-      u.hp = u.man.hp = Math.round(u.stats.hp * 0.4);
+      u.hp = Math.round(u.stats.hp * 0.4);
+      if (u.man) u.man.hp = u.hp;
       u.fall = 0;
       u.path = null;
     }
   }
 
-  win() {
-    const bounty = this.foes.reduce((sum, f) => sum + f.stats.bounty, 0);
+  win(group) {
+    const bounty = group.foes.reduce((sum, f) => sum + f.stats.bounty, 0);
     this.life.money += bounty;
     this.hooks.honor(2);
-    const back = this.data.captured.splice(0, LIMIT - this.data.men.length);
+    const back = this.data.captured.splice(0, Math.max(0, this.limit - this.data.men.length));
     for (const man of back) {
       man.hp = Math.round(MEN[man.kind].hp * 0.5);
       this.data.men.push(man);
       this.spawn(man);
     }
     this.revive();
-    this.camp.won = 14;
-    this.camp.engaged = false;
-    this.data.next = this.now + 1.2;
+    group.won = 14;
+    group.engaged = false;
+    if (group.kind === "camp") this.data.next = this.now + 1.2;
     this.hooks.sound?.("pul", this.player.position);
-    this.hooks.toast(`G‘alaba! To‘da asirga olindi, posbonga topshiriladi. Mukofot ${som(bounty)}, obro‘yingiz oshdi.${back.length ? ` Asirdagi ${back.map((m) => m.name).join(", ")} ozod bo‘ldi.` : ""}`, 10);
+    this.hooks.toast(`G‘alaba! Dushman asirga olindi. Mukofot ${som(bounty)}, obro‘yingiz oshdi.${back.length ? ` Asirdagi ${back.map((m) => m.name).join(", ")} ozod bo‘ldi.` : ""}`, 10);
+    group.onWin?.();
+    this.hooks.won?.(group);
     this.hooks.changed();
   }
 
@@ -655,64 +717,116 @@ export class Army {
       for (const b of this.bar.querySelectorAll("button")) b.classList.toggle("on", b.dataset.order === this.data.order);
     }
 
-    if (!this.camp && men && this.data.next && this.now >= this.data.next && !this.hooks.down()) {
+    // xon topshiriq bergan bo'lsa, qo'shinsiz ham qarorgoh paydo bo'ladi
+    const task = this.life.realm?.task;
+    if (!this.camp && (men || (task?.type === "camp" && !task.done)) && this.data.next && this.now >= this.data.next && !this.hooks.down()) {
       const hour = this.life.time * 24;
       if (hour >= 6 && hour < 19) this.makeCamp();
     }
 
-    const camp = this.camp;
-    let chase = false;
-    if (camp) {
-      this.flame.scale.set(1, 0.85 + 0.25 * Math.sin((this.clock += dt) * 11) + 0.1 * Math.sin(this.clock * 23), 1);
-      const alive = this.foes.filter((f) => f.hp > 0).length, d = gap(player, camp);
-      const ready = this.foes.every((f) => f.body);
-      if (camp.won !== undefined) {
-        if ((camp.won -= dt) <= 0) this.clearCamp();
-      } else if (ready) {
-        if (!camp.engaged && !this.hooks.down() && (d < 17 || this.foes.some((f) => f.hp < f.stats.hp))) {
-          camp.engaged = true;
-          const lead = this.foes.find((f) => f.hp > 0);
-          if (lead) this.hooks.say?.(lead.body, pick(["Kim u? Qurolga!", "Hoy, ushlanglar!", "Pulingni tashla, bo‘lmasa o‘zing tur!"]));
-        }
-        if (camp.engaged && d > 60) {
-          // jangdan qochildi: yiqilganlar asirda qoladi
-          camp.engaged = false;
-          const taken = this.capture();
-          this.revive();
-          this.hooks.toast(`Jangdan chekindingiz.${taken ? ` ${taken} asirga tushdi.` : ""}`, 7);
-          this.hooks.changed();
-        }
-        chase = camp.engaged;
-        if (alive === 0) this.win();
+    this.clock += dt;
+    if (this.camp) this.flame.scale.set(1, 0.85 + 0.25 * Math.sin(this.clock * 11) + 0.1 * Math.sin(this.clock * 23), 1);
+    for (const group of [...this.groups]) {
+      const d = gap(player, group);
+      if (group.won !== undefined) {
+        if ((group.won -= dt) <= 0) this.removeGroup(group);
+        continue;
       }
+      if (!group.foes.every((f) => f.body)) continue;
+      if (!group.engaged && !this.hooks.down() && (d < group.sight || group.foes.some((f) => f.hp < f.stats.hp))) {
+        group.engaged = true;
+        const lead = group.foes.find((f) => f.hp > 0);
+        if (lead) this.hooks.say?.(lead.body, pick(["Kim u? Qurolga!", "Hoy, ushlanglar!", "Taslim bo‘l, bo‘lmasa o‘zing tur!"]));
+      }
+      if (group.engaged && d > group.leash) {
+        // jangdan qochildi: yiqilganlar asirda qoladi
+        group.engaged = false;
+        const taken = this.capture();
+        this.revive();
+        this.hooks.toast(`Jangdan chekindingiz.${taken ? ` ${taken} asirga tushdi.` : ""}`, 7);
+        this.hooks.changed();
+      }
+      if (group.foes.every((f) => f.hp <= 0)) this.win(group);
     }
+    const fighting = this.groups.some((g) => g.engaged);
     // jang ketmayotgan paytda sekin tiklanish
-    if (!camp?.engaged) {
+    if (!fighting) {
       for (const u of this.units) if (u.hp > 0 && u.hp < u.stats.hp) u.man.hp = u.hp = Math.min(u.stats.hp, u.hp + dt * 0.8);
     }
 
-    for (const u of this.units) u.on = 0;
-    for (const f of this.foes) f.on = 0;
+    const all = [...this.units, ...this.guards, ...this.foes];
+    for (const u of all) {
+      u.on = 0;
+      // otliqning mantiqi yerdagi nuqtada yuradi (kadr oxirida egarga qaytariladi)
+      if (u.horse && u.ground) {
+        u.body.root.position.copy(u.ground);
+        u.body.root.rotation.set(0, u.yaw, 0);
+      }
+    }
     const far = this.hooks.mounted() ? 30 : 38;
     this.units.forEach((u, i) => this.soldier(u, i, dt, far));
+    for (const u of this.guards) this.sentry(u, dt, player);
     for (const f of this.foes) {
       if (!f.body) continue;
       f.body.root.visible = gap(f.body.root.position, player) < 110;
-      if (f.body.root.visible || camp?.engaged) this.bandit(f, dt, player, chase);
+      if (f.body.root.visible || f.group.engaged) this.bandit(f, dt, player, f.group.engaged);
+      // ko'rinmaydigan lashkar safi markaz bilan birga siljiydi
+      else if (f.group.kind === "band") f.body.root.position.set(f.home.x, height(f.home.x, f.home.z), f.home.z);
     }
     this.separate(dt);
-    this.sword.visible = this.armed && !this.hooks.mounted() && !this.hooks.down();
+    for (const u of all) if (u.horse) this.saddle(u, dt);
+    this.sword.visible = this.armed && !this.hooks.down();
+  }
+
+  /** Soqchi: yaqin kelgan dushmanga tashlanadi, bo'lmasa o'z o'rnida turadi. */
+  sentry(unit, dt, player) {
+    const body = unit.body;
+    if (!body) return;
+    body.root.visible = gap(body.root.position, player) < 110;
+    if (!body.root.visible || this.busy(unit, dt)) return;
+    const p = body.root.position, home = unit.home;
+    const target = this.pickFoe(unit, this.foes, 20, home);
+    if (target) return this.fight(unit, target, target.body.root.position, dt);
+    if (gap(p, home) > 0.5) {
+      this.walk(unit, home.x, home.z, dt, 1.7, 0.4);
+      return body.animate(dt, unit.speed);
+    }
+    body.root.rotation.y = home.yaw;
+    body.animate(dt, 0);
+  }
+
+  /** Otliqni otga o'tqazadi. Yiqilgan bo'lsa yerda yotadi, ot yonida turadi. */
+  saddle(unit, dt) {
+    if (!unit.body) return;
+    const root = unit.body.root, horse = unit.horse;
+    const ground = (unit.ground ??= new THREE.Vector3());
+    ground.copy(root.position);
+    unit.yaw = root.rotation.y;
+    horse.root.visible = root.visible;
+    if (unit.hp <= 0) {
+      horse.animate(dt, 0);
+      return;
+    }
+    horse.root.position.copy(ground);
+    horse.root.rotation.y = root.rotation.y;
+    horse.animate(dt, unit.speed);
+    unit.body.ride(unit.speed, horse.phase, horse.gait, 0, unit.swing > 0 ? 1 - unit.swing / 0.85 : undefined);
+    const seat = (unit.seat ??= new THREE.Vector3()), turned = (unit.quat ??= new THREE.Quaternion());
+    horse.seat(seat, turned, unit.body.hipHeight + 0.73);
+    root.position.copy(seat).sub(up.set(0, unit.body.hipHeight, 0).applyQuaternion(turned));
+    root.quaternion.copy(turned);
   }
 
   /** Jangchilar bir-birining ichiga kirib ketmaydi. */
   separate(dt) {
-    const all = [...this.units, ...this.foes].filter((u) => u.body && u.hp > 0);
+    const all = [...this.units, ...this.guards, ...this.foes].filter((u) => u.body && u.hp > 0);
     for (let i = 0; i < all.length; i++) {
       for (let j = i + 1; j < all.length; j++) {
         const a = all[i].body.root.position, b = all[j].body.root.position;
+        const room = all[i].horse || all[j].horse ? 1.7 : 0.85;
         const dx = b.x - a.x, dz = b.z - a.z, d = Math.hypot(dx, dz);
-        if (d >= 0.85 || d < 1e-4) continue;
-        const push = ((0.85 - d) / d) * Math.min(0.5, dt * 6);
+        if (d >= room || d < 1e-4) continue;
+        const push = ((room - d) / d) * Math.min(0.5, dt * 6);
         a.x -= dx * push; a.z -= dz * push;
         b.x += dx * push; b.z += dz * push;
       }

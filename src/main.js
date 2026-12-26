@@ -1,13 +1,16 @@
 import * as THREE from "three";
 import { buildWorld, clay, loadModels } from "./world.js";
 import { createPhysics } from "./physics.js";
-import { Herd, Hero, Stable } from "./actors.js";
+import { Herd, Hero, Horse, Stable } from "./actors.js";
+import { clone as cloneModel } from "three/addons/utils/SkeletonUtils.js";
+import { Realm } from "./xonlik.js";
 import { OTLAR, Usta } from "./usta.js";
 import { NightThieves } from "./tungi.js";
 import { Court } from "./yigin.js";
 import { Jarchi } from "./jarchi.js";
 import { Hamroh } from "./hamroh.js";
 import { Army } from "./jang.js";
+import { cityModels } from "./shahar.js";
 import { carveDoors, Doors } from "./doors.js";
 import { cutPanes, Windows } from "./derazalar.js";
 import { Riding } from "./riding.js";
@@ -179,7 +182,7 @@ function load() {
     return null;
   }
 }
-let canal, cargo, story, mowers, poverty, windows, suv, weather, thieves, army;
+let canal, cargo, story, mowers, poverty, windows, suv, weather, thieves, army, realm;
 const wade = { water: null, sink: 0, walked: 0, still: 0, x: 0, z: 0 };
 const saved = load();
 const life = { ...newLife(), ...saved?.life };
@@ -957,6 +960,11 @@ function faceTarget() {
 
 /** G yoki chap tugma: urish - qo'l, oyoq yoki qo'ldagi asbob bilan. Urilgan odam javob qaytaradi va buni eslab qoladi. */
 function punch() {
+  // otda: jang paytida egardan qilich chopiladi
+  if (state.mount && army.armed && !riding.busy && !riding.swing && !state.faint) {
+    riding.swing = { t: 0, hit: (speed) => army.charge(state.mount.root.rotation.y, speed) };
+    return;
+  }
   if (state.mount || state.action || state.pose || riding.busy || state.sleeping || state.faint || raid.carrying) return;
   // jangda: oldingizdagi o'g'riga qilich uriladi
   const bandit = army.foe(hero.root.position, hero.root.rotation.y) ?? army.foe(hero.root.position, state.yaw);
@@ -1223,7 +1231,7 @@ function nearby() {
   const at = hero.root.position;
   const purse = lootPrompt(at);
   if (purse) return purse;
-  const robber = night.prompt(at) ?? hamroh.prompt(at) ?? thieves.prompt(at) ?? army.prompt(at);
+  const robber = night.prompt(at) ?? hamroh.prompt(at) ?? thieves.prompt(at) ?? army.prompt(at) ?? realm.prompt(at);
   if (robber) return robber;
   const plot = raid.nearby(at);
   if (plot) return plot;
@@ -1697,6 +1705,7 @@ function step(dt, draw = true) {
   jarchi.update(dt, player().position);
   hamroh.update(dt, player().position);
   army.update(dt);
+  realm.update(dt);
   wild.update(dt, player().position, hour);
   wood.update(dt, player().position);
   hunt.update(dt, player().position);
@@ -1861,6 +1870,21 @@ function drawChart() {
   rect(anhorX(ANHOR.bridge), ANHOR.bridge, 13, 4, "#c2b08a");
   for (const p of map.plots) { g.strokeStyle = "#8b8e90"; g.lineWidth = 1; g.strokeRect(WORLD + p.x - p.w / 2, WORLD + p.z - p.d / 2, p.w, p.d); }
   const sizes = { uy_oila: [10, 7], uy: [9, 6], qoshni_uy: [6, 5], uy_kichik: [5, 4], uy_ayvonli: [10, 6], uy_ikki_qavat: [8, 6], uy_burchak: [8, 8], uy_tunuka: [7, 6], choyxona: [6, 7], ombor: [5, 4], rasta: [3, 2], asal_uya: [2, 2], tok: [4, 2], urik: [3, 3], terak: [2, 2], archa: [3, 3] };
+  // shahar va qo'rg'on devorlari
+  g.lineWidth = 3;
+  for (const it of map.items) {
+    if (it.name === "sh_devor") {
+      const half = 4 * it.scale * (it.sx ?? 1), dx = Math.cos(it.rot) * half, dz = -Math.sin(it.rot) * half;
+      g.strokeStyle = "#8a6a44";
+      g.beginPath();
+      g.moveTo(WORLD + it.x - dx, WORLD + it.z - dz);
+      g.lineTo(WORLD + it.x + dx, WORLD + it.z + dz);
+      g.stroke();
+    } else if (it.name === "sh_burj" || it.name === "sh_darvoza") rect(it.x, it.z, 6 * it.scale, 6 * it.scale, "#6e5234");
+    else if (it.name === "sh_saroy") rect(it.x, it.z - 4, 32, 10, "#1f5c9e");
+    else if (it.name === "sh_minora" || it.name === "sh_gumbaz") rect(it.x, it.z, 7, 7, "#2a9c98");
+    else if (it.name === "sh_madrasa") rect(it.x, it.z, 7, 22, "#2a9c98");
+  }
   for (const it of map.items) {
     const s = sizes[it.name];
     if (s) rect(it.x, it.z, s[0], s[1], it.name === "urik" || it.name === "terak" || it.name === "archa" || it.name === "tok" ? "#35501e" : "#e8e0d0");
@@ -1937,6 +1961,7 @@ function toggleMap() {
     bigCtx.fillText(f.name, x, z - 13);
   }
   army.mark(bigCtx, (ax, az) => [(WORLD + ax) * k, (WORLD + az) * k], 10);
+  realm.mark(bigCtx, (ax, az) => [(WORLD + ax) * k, (WORLD + az) * k], 8);
   marker(bigCtx, (WORLD + who.position.x) * k, (WORLD + who.position.z) * k, who.rotation.y, 1.4);
 }
 
@@ -1986,6 +2011,7 @@ function hud() {
   {
     const edge = (d) => THREE.MathUtils.clamp(size / 2 + d * k, 10, size - 10);
     army.mark(mapCtx, (ax, az) => [edge(ax - x), edge(az - z)], 6);
+    realm.mark(mapCtx, (ax, az) => [edge(ax - x), edge(az - z)], 4);
   }
   // do'st (yashil nuqta): uzoqda bo'lsa xaritaning chetida
   for (const f of birga.friends()) {
@@ -1999,7 +2025,7 @@ function hud() {
 window.__game = {
   state, keys, renderer, scene, camera, map, life, farm, ui,
   quality: () => nextQuality(),
-  get actors() { return { lod, weather, hero, stable, herd, people, world, physics, walker, rider, farmView, riding, doors, social, chat, work, homes, law, crowd, events, bazaar, usta, bubbles, sounds, mic, wild, wood, hunt, savdo, avlod, windows, suv, canal, wade, thieves, birga, raid, night, court, jarchi, hamroh, panic, army }; },
+  get actors() { return { lod, weather, hero, stable, herd, people, world, physics, walker, rider, farmView, riding, doors, social, chat, work, homes, law, crowd, events, bazaar, usta, bubbles, sounds, mic, wild, wood, hunt, savdo, avlod, windows, suv, canal, wade, thieves, birga, raid, night, court, jarchi, hamroh, panic, army, realm }; },
   run(seconds) { for (let t = 0; t < seconds; t += 1 / 60) step(1 / 60, false); renderer.render(scene, camera); hud(); },
   /** Qahramonni (yoki otni) berilgan joyga kochiradi. */
   go(x, z, yaw = state.yaw) {
@@ -2026,7 +2052,8 @@ const names = [...new Set([
 ])];
 
 try {
-  const models = await loadModels(names, (p) => { $("percent").textContent = Math.round(p * 100); });
+  const models = await loadModels(names.filter((n) => !n.startsWith("sh_")), (p) => { $("percent").textContent = Math.round(p * 100); });
+  Object.assign(models, cityModels()); // shahar binolari kodda yasaladi (teksturalar yuklangandan keyin)
   kit = models; // kirish kinosi aktyorlari shu modellardan yasaladi
   loading.firstChild.textContent = "Xarita va fizika tayyorlanmoqda… ";
   const cut = carveDoors(models); // eshik tabaqalari devordan ajratiladi
@@ -2279,6 +2306,14 @@ try {
       down: () => !!(state.faint || state.sleeping), mounted: () => !!state.mount, indoors: () => !!state.room,
       dry: (x, z) => !inWater(x, z, 1),
       sound: (kind, at, reach) => sounds.playAt(kind, at, player().position, state.yaw, reach ?? 30),
+      horse: () => new Horse(cloneModel(models.ot), true), limit: () => realm?.limit ?? 10, won: (group) => realm?.won(group),
+    },
+  });
+  realm = new Realm({
+    scene, life, ui, army, physics,
+    hooks: {
+      toast: (text, s) => ui.toast(text, s), changed: () => save(), honor: civic,
+      player: () => player(), down: () => !!(state.faint || state.sleeping),
     },
   });
   people.alarmed = () => panic.active || panic.fighting;

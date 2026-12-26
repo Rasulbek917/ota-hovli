@@ -200,7 +200,16 @@ export class Riding {
     if (air) horse.leap(dt, rider.vy);
     else horse.animate(dt, this.speed, this.yawRate);
     const lean = air ? clamp(rider.vy / 6, -1, 1) || 0.02 : 0;
-    this.hero.ride(Math.abs(this.speed), horse.phase, horse.gait, lean);
+    // egardan qilich urish: zarba o'rtasida dushmanga tegadi
+    let slash;
+    if (this.swing) {
+      const was = this.swing.t;
+      this.swing.t += dt / 0.65;
+      if (was < 0.55 && this.swing.t >= 0.55) this.swing.hit(Math.abs(this.speed));
+      if (this.swing.t >= 1) this.swing = null;
+      else slash = this.swing.t;
+    }
+    this.hero.ride(Math.abs(this.speed), horse.phase, horse.gait, lean, slash);
     this.sit(1);
     if (this.halting && Math.abs(this.speed) < 0.25) { this.halting = false; this.dismount(); }
   }

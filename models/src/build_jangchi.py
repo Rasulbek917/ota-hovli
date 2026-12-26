@@ -664,6 +664,9 @@ WARRIORS = {
     # o'g'rilar
     "qaroqchi": {"beard": ((112, 104, 98), 1.0), "skin": ("jartur69_old_slavic_male_with_genitals_and_beard", (206, 172, 148)), "robe": (150, 134, 122), "hood": (140, 124, 112), "sword": False},
     "kallakesar": {"beard": ((52, 36, 26), 0.8), "skin": ("mindfront_aksel_skin", (206, 170, 144)), "tunic": (122, 100, 84), "pants": (96, 82, 70), "hood": (105, 92, 84), "sword": True},
+    # xon va dushman lashkari
+    "xon": {"beard": ((150, 146, 140), 0.9), "skin": ("jartur69_middleage_slavic_male_with_genitals_and_beard", (224, 192, 168)), "chopon": ((138, 28, 40), (232, 180, 62)), "pants": (60, 44, 70), "salla": (252, 248, 238), "sword": None},
+    "lashkar": {"beard": ((34, 26, 22), 0.7), "skin": ("toigo_light_skin_male_bronze", (214, 180, 158)), "tunic": (158, 44, 34), "pants": (66, 54, 50), "helmet": (120, 112, 104), "sword": True, "shield": (134, 36, 28)},
     "ataman": {"beard": ((24, 20, 18), 1.0), "skin": ("jartur69_middleage_slavic_male_with_genitals_and_beard", (188, 150, 126)), "tunic": (150, 82, 66), "pants": (70, 62, 58), "helmet": (110, 102, 94), "sword": True, "shield": (92, 62, 48)},
 }
 
@@ -720,7 +723,8 @@ def build(name, spec, cam):
         parts += dubulga(spec["helmet"])
     if "salla" in spec:
         parts += salla(spec["salla"])
-    parts += sword(form, spec["sword"])
+    if spec["sword"] is not None:  # None: qurolsiz (xon)
+        parts += sword(form, spec["sword"])
     if "shield" in spec:
         parts += shield(spec["shield"])
 

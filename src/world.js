@@ -9,6 +9,7 @@ import { HOUSES } from "./houses.js";
 import { Surface, Ground, paint, dress, sample, prepare, loadSurfaces, SURFACE_STEPS } from "./material.js";
 import { buildNature, buildGrass, fieldKind, inWater, ribbon, softSurface, HOVUZ } from "./tabiat.js";
 import { nearDitch, nearestChannel } from "./suvtarmogi.js";
+import { CITY } from "./shahar-reja.js";
 
 // near: shu masofagacha toliq model; lod: uzoqdagi sodda shakl; far: sodda shakl chegarasi
 const HOUSE = { near: 55, lod: "house", far: 700 };
@@ -23,6 +24,9 @@ const VIEW = {
   panjara: { near: 70 }, ariq: { near: 40, shadow: false }, koprik: { near: 140 }, egat: { near: 55, shadow: false },
   asal_uya: { near: 90 }, rasta: { near: 55, lod: "box", far: 260 }, sori: { near: 80 }, oshxona: { near: 80, lod: "box", far: 220 },
   quduq: { near: 100 }, tandir: { near: 80 }, arava: { near: 90 },
+  // shahar binolari kam uchburchakli: uzoqdan ham to'liq ko'rinadi
+  sh_devor: { near: 900 }, sh_burj: { near: 900 }, sh_darvoza: { near: 900 }, sh_minora: { near: 1300 }, sh_madrasa: { near: 800 },
+  sh_gumbaz: { near: 800 }, sh_saroy: { near: 800 }, sh_chodir: { near: 300 }, sh_bayroq: { near: 300 },
   bugdoy: CROP, pomidor: CROP, karam: CROP, qovun: CROP, sabzi: CROP, piyoz: CROP, bugdoy_yosh: CROP, nihol: CROP, pomidor_yosh: CROP,
   ketmon: TOOL, belkurak: TOOL, leyka: TOOL,
   uy_oila: { near: 400 }, karavot: TOOL, xontaxta: TOOL, sandiq: TOOL, pech: { near: 90 }, javon: TOOL, gilam: TOOL, choynak: TOOL, non: TOOL,
@@ -584,7 +588,7 @@ export function buildWorld(scene, models, map) {
     blocked: (x, z) => bareAt(x, z) || cut.has(`${Math.floor(x)},${Math.floor(z)}`) || tilled(x, z),
     near: nearTo,
     lush: (x, z) => (nearDitch(x, z, 3.5) || inWater(x, z, 4) || (x > -180 && x < -14 && z > 176 && z < 320)) && Math.abs(x - HOVUZ.x) + Math.abs(z - HOVUZ.z) > 7,
-    trodden: (x, z) => inside(map.plots, x, z, 0) || (Math.abs(x) < 22 && z > -25 && z < 8) || (x > -58 && x < 62 && z > 26 && z < 58),
+    trodden: (x, z) => inside(map.plots, x, z, 0) || (Math.abs(x) < 22 && z > -25 && z < 8) || (x > -58 && x < 62 && z > 26 && z < 58) || (x > CITY.x0 && x < CITY.x1 && z > CITY.z0 && z < CITY.z1),
   });
 
   const solids = solidsOf(map.items);

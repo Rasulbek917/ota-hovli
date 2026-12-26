@@ -946,7 +946,7 @@ function specialFields(scene, map) {
 // ================================================================ yovvoyi o'simlik va hovlilar
 function wildAndYards(scene, map, detail) {
   const rnd = random(123);
-  const keepOut = ["Rais uyi", "Katta bozor", "Choyxona", "Chorva bozori", "So‘yishxona", "Hovlingiz", "Tomorqa", "Uyingiz ichida"];
+  const keepOut = ["Rais uyi", "Katta bozor", "Choyxona", "Chorva bozori", "So‘yishxona", "Hovlingiz", "Tomorqa", "Uyingiz ichida", "Shahar", "Oqtepa qo‘rg‘oni", "Qumqal’a", "Yangiqal’a"];
   const rects = [
     ...map.plots.map((p) => ({ x: p.x, z: p.z, w: p.w + 2, d: p.d + 2 })),
     ...map.fields.map((f) => ({ x: f.x, z: f.z, w: 34, d: 34 })),

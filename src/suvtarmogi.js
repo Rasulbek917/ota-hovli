@@ -31,7 +31,8 @@ const sharq = edge("sharqiy", bosh, top.len, [[-96, 13], [206, 13]], { depth: 0.
 [-337.5, -301.5, -265.5, -229.5, -193.5, -157.5].forEach((z, i) => {
   const at = z - top.pts[0][1];
   edge(`shimol_g${i}`, bosh, at, [[MANBA.x, z], [-188, z]], { gate: `Shimoliy dala darvozasi (${6 - i}-qator, g‘arb)` });
-  edge(`shimol_s${i}`, bosh, at, [[MANBA.x, z], [168, z]], { gate: `Shimoliy dala darvozasi (${6 - i}-qator, sharq)` });
+  // sharqiy tomonda endi shahar: ariq qisqa (tartib raqami saqlanadi - saqlangan darvozalar adashmaydi)
+  edge(`shimol_s${i}`, bosh, at, [[MANBA.x, z], [-56, z]], { gate: `Shimoliy dala darvozasi (${6 - i}-qator, sharq)` });
 });
 
 // sharqiy dalalar
