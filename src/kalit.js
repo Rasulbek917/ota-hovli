@@ -260,6 +260,12 @@ export class KeyMenu {
       r.state.className = `note ${result.ok ? "good" : "bad"}`;
       return result.ok;
     }));
-    this.note.textContent = [...moved, results.some(Boolean) ? "Tayyor. “Yopish”ni bosib o‘ynang." : "Birorta kalit ishlamadi. Har birining ostidagi sababni o‘qing."].join(" ");
+    const summary = [...moved, results.some(Boolean) ? "Tayyor. “Yopish”ni bosib o‘ynang." : "Birorta kalit ishlamadi. Har birining ostidagi sababni o‘qing."].join(" ");
+    this.note.textContent = summary;
+    // ElevenLabs kaliti ishlasa, kino ovozlari darhol yaratiladi va natijasi aytiladi
+    const eleven = filled.findIndex((r) => r.id === "ELEVENLABS_API_KEY");
+    if (eleven < 0 || !results[eleven] || !this.hooks.voices) return;
+    this.note.textContent = `${summary} Kino ovozlari yaratilmoqda…`;
+    this.note.textContent = `${summary} ${await this.hooks.voices()}`;
   }
 }

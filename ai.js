@@ -61,7 +61,9 @@ export async function api(req, res, path, root, { hosts, scheme }) {
       return json(res, 200, { text: await chat(c, data.system.slice(0, 7000), messages) });
     }
     if (path === "/api/ovoz") {
-      if (!hasVoice(c)) throw new Fail(503, "ovoz-kalit-yoq");
+      // kino ovozi faqat ElevenLabs'dan so'raladi: boshqa xizmatga o'tib ketmaydi
+      const speaker = data.only === "elevenlabs" ? { ...c, OPENAI_API_KEY: "", GEMINI_API_KEY: "" } : c;
+      if (!hasVoice(speaker)) throw new Fail(503, "ovoz-kalit-yoq");
       if (typeof data.text !== "string" || !data.text.trim()) throw new Fail(400, "bosh");
       const text = data.text.slice(0, 400);
       // takrorlanadigan bozor gaplari diskda saqlanadi: ElevenLabs krediti bir marta ketadi
@@ -70,7 +72,7 @@ export async function api(req, res, path, root, { hosts, scheme }) {
       let audio = null;
       if (file) try { audio = readFileSync(file); } catch { /* hali yo'q */ }
       if (!audio) {
-        audio = Buffer.from(await voiceChain(c, { ...data, text }));
+        audio = Buffer.from(await voiceChain(speaker, { ...data, text }));
         if (file) try { mkdirSync(dir, { recursive: true }); writeFileSync(file, audio); } catch { /* saqlanmasa ham ovoz chiqadi */ }
       }
       const format = isWav(audio) ? "audio/wav" : "audio/mpeg";

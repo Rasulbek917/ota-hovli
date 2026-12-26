@@ -4,6 +4,7 @@ import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import { clone } from "three/addons/utils/SkeletonUtils.js";
 import { Hero, swing } from "./actors.js";
+import { LINES, prepare } from "./kinoovoz.js";
 import { FURNITURE, height } from "./layout.js";
 import { paint } from "./material.js";
 import { clay } from "./world.js";
@@ -170,7 +171,7 @@ function lament(sounds, { from, to, end }) {
 
 /**
  * Kinoni ijro etadi, tugagach (yoki o'tkazib yuborilganda) done() chaqiriladi.
- * stage: {camera, renderer, scene, frame(dt, look, time), hero, models, hats, fields, lights, sounds, speak(matn, ovoz), name}
+ * stage: {camera, renderer, scene, frame(dt, look, time), hero, models, hats, fields, lights, sounds, name}
  */
 export function playIntro(stage, done) {
   const { camera, renderer, scene, hero, sounds, models, hats, lights } = stage;
@@ -231,16 +232,16 @@ export function playIntro(stage, done) {
 
   // ---------- kadrlar. [x, yerdan balandlik, z]; time - sutka ulushi (0.5 = tush)
   const SHOTS = [
-    { seconds: 5.5, time: [0.272, 0.3], from: [-150, 62, 205], to: [-70, 38, 132], look: [[10, 0, 0], [0, 0, -5]], text: "Xorazm. Tog‘ etagidagi kichik qishloq." },
+    { seconds: 5.5, time: [0.272, 0.3], from: [-150, 62, 205], to: [-70, 38, 132], look: [[10, 0, 0], [0, 0, -5]], text: LINES[0].text },
     {
       seconds: 8, time: [0.69, 0.705], from: F(3.6, 1.7, 4.4), to: F(2.4, 1.55, 3.4), look: [F(0, 1, 0), F(0, 1.1, 0)],
-      who: "Otangiz", text: "Yer mehnatni yaxshi ko‘radi, o‘g‘lim. Unga bersang, senga qaytaradi.",
+      who: "Otangiz", text: LINES[1].text,
       setup() { place(worker, field.x - 0.9, field.z, 0.5); place(hero, field.x + 1, field.z - 0.5, 0.1); hoes[0].visible = hoes[1].visible = true; },
       act(t) { digging(worker, hoes[0], (t / 2.1) % 1); digging(hero, hoes[1], (t / 2.1 + 0.45) % 1); },
     },
     {
       seconds: 7.5, time: [0.72, 0.74], from: F(0.6, 1.6, 4.2), to: F(0.4, 1.35, 2.9), look: [F(-0.5, 1.05, 0), F(0.1, 0.4, -0.2)],
-      text: "Bir kuni kechqurun otangiz dalada yiqildi.",
+      text: LINES[2].text,
       setup() { place(worker, field.x - 0.9, field.z, Math.PI / 2); place(hero, field.x + 2.4, field.z - 1.2, -1.2); hoes[0].visible = hoes[1].visible = true; },
       act(t, p, dt) {
         const clutch = step(t, 1.4, 2.4), knees = step(t, 2.9, 4), fall = step(t, 4.2, 5.4);
@@ -271,25 +272,25 @@ export function playIntro(stage, done) {
     },
     {
       seconds: 9, indoor: true, time: [0.9, 0.905], from: [-1.4, 2.2, -19.85], to: [-2.1, 1.9, -19.95], look: [[-3.7, 0.7, -19.1], [-3.8, 0.75, -19.3]],
-      who: "Otangiz", text: "O‘g‘lim… yaqinroq kel. Vaqtim oz qoldi.",
+      who: "Otangiz", text: LINES[3].text,
       setup: bedside,
       act(t) { ailing(father, t, step(t, 2.5, 5), 0.55 * step(t, 1, 3), 1); kneel(hero, 1, t, 0.3); },
     },
     {
       seconds: 9.5, indoor: true, time: [0.91, 0.915], from: [-2.8, 1.85, -19.9], to: [-3.05, 1.65, -19.85], look: [[-3.95, 0.72, -19.62], [-4, 0.72, -19.66]],
-      who: "Otangiz", text: "Shu hovlini sotma. G‘ani boydan qarzim bor — uni uzgin, el oldida yuzing yorug‘ bo‘lsin.",
+      who: "Otangiz", text: LINES[4].text,
       setup: bedside,
       act(t) { ailing(father, t, 1, 0.6 + Math.sin(t * 0.8) * 0.05, 0.9); kneel(hero, 1, t, 0.35); },
     },
     {
       seconds: 8.5, indoor: true, time: [0.92, 0.925], from: [-4.75, 1.85, -20.35], to: [-4.65, 1.72, -20.2], look: [[-3.6, 0.75, -19.25], [-3.55, 0.8, -19.2]],
-      who: "Otangiz", text: "Yerni tashlama. Hech kimga yomonlik qilma. Men sendan roziman, bolam…",
+      who: "Otangiz", text: LINES[5].text,
       setup: bedside,
       act(t) { ailing(father, t, 1, 0.6, 0.6); kneel(hero, 1, t, 0.4); },
     },
     {
       seconds: 9, indoor: true, dim: true, time: [0.93, 0.94], from: [-2.1, 1.9, -19.9], to: [-1.3, 2.4, -19.6], look: [[-3.85, 0.7, -19.3], [-3.7, 0.55, -19.1]],
-      text: "O‘sha tunda otangiz olamdan o‘tdi.", later: 3.6, fadeOut: 1.8,
+      text: LINES[6].text, later: 3.6, fadeOut: 1.8,
       setup: bedside,
       act(t) {
         const gone = step(t, 1.2, 3.4);
@@ -299,7 +300,7 @@ export function playIntro(stage, done) {
     },
     {
       seconds: 8, time: [0.31, 0.33], from: [7.5, 4.6, 17.5], to: [4.6, 3.1, 14.5], look: [[-0.3, 1, 9.5], [-0.2, 1.1, 9]],
-      text: "Ertasiga butun mahalla uni so‘nggi yo‘lga kuzatdi.",
+      text: LINES[7].text,
       setup() {
         place(hero, 0, 8.3, 0);
         men.forEach((m, i) => {
@@ -316,7 +317,7 @@ export function playIntro(stage, done) {
     },
     {
       seconds: 9, time: [0.4, 0.42], from: [-2.15, 1.8, 7.9], to: [-1.8, 1.72, 8.2], look: [[0.55, 1.42, 9.95], [0.6, 1.45, 10]],
-      who: "G‘ani boy", text: "Boshing sog‘ bo‘lsin, yigit. Lekin qarz qoldi: olti kunda yuz ming so‘m berasan.", voice: 3,
+      who: "G‘ani boy", text: LINES[8].text,
       setup() { place(hero, 0, 8.9, 0.64); place(boy, 0.9, 10.1, Math.PI + 0.64); },
       act(t) {
         const g = Math.sin(t * 1.9) * step(t, 0.5, 1.5);
@@ -326,7 +327,7 @@ export function playIntro(stage, done) {
     },
     {
       seconds: 7, time: [0.268, 0.285], from: [2.4, 1.75, 0.6], to: [1.0, 1.55, -1.4], look: [[0, 1.25, -5], [0, 1.4, -5]],
-      text: "Endi hammasi o‘zingizga bog‘liq.", title: true, fadeOut: 0,
+      text: LINES[9].text, title: true, fadeOut: 0,
       setup() { place(hero, 0, -5, 0); },
       act(t, p, dt) { hero.animate(dt, 0); },
     },
@@ -338,28 +339,22 @@ export function playIntro(stage, done) {
   const spot = (v, [x, y, z]) => v.set(x, height(x, z) + y, z);
   let index = -1, t = 0, last = 0, over = false, spoken = false, silence = () => {};
 
-  // yozib qo'yilgan ovozlar (sounds/kino01.mp3 ...): telefonda ham eshitiladi
+  // ovozlar ElevenLabs'da yaratiladi (kinoovoz.js); kalit bo'lmasa kino matn va kuy bilan o'tadi
   let voices = [], voice = null;
-  const record = (i) => fetch(`sounds/kino${String(i + 1).padStart(2, "0")}.mp3`)
-    .then((res) => (res.ok ? res.arrayBuffer() : Promise.reject(new Error("ovoz yo'q"))))
-    .then((data) => sounds.ctx.decodeAudioData(data))
-    .catch(() => null);
   function quiet() {
     voice?.stop();
     voice = null;
-    globalThis.speechSynthesis?.cancel();
   }
   async function utter(shot, i) {
     const buffer = await voices[i];
-    if (over || index !== i) return;
-    // yozuv ochilmasa qurilmaning bepul ovozi (bo'lsa)
-    if (!buffer) return stage.speak(shot.text, { voice: shot.voice ?? 0, mood: shot.who === "Otangiz" ? "shivir" : "tinch" });
+    if (!buffer || over || index !== i) return;
     const source = sounds.ctx.createBufferSource(), level = sounds.ctx.createGain();
     source.buffer = buffer;
     level.gain.value = 1.5;
     source.connect(level).connect(sounds.out);
     source.start(sounds.ctx.currentTime + 0.35);
     voice = source;
+    shot.hold = t + buffer.duration + 1; // gap tugamaguncha kadr almashmaydi
   }
 
   function say(shot) {
@@ -428,7 +423,7 @@ export function playIntro(stage, done) {
     const dt = Math.min(passed, 0.05);
     // video vaqti soat bo'yicha: sekin qurilmada kadr siyrak bo'ladi, lekin cho'zilib ketmaydi
     t += Math.min(passed, 0.5);
-    const shot = SHOTS[index], p = Math.min(1, t / shot.seconds);
+    const shot = SHOTS[index], length = Math.max(shot.seconds, shot.hold ?? 0), p = Math.min(1, t / length);
     const k = calm.matches ? 0.5 : p * p * (3 - 2 * p);
     if (!spoken && t >= shot.later) say(shot);
     camera.position.lerpVectors(spot(from, shot.from), spot(to, shot.to), k);
@@ -436,7 +431,7 @@ export function playIntro(stage, done) {
     camera.lookAt(look);
     // qorayib almashadi
     const out = shot.fadeOut ?? 0.45;
-    shade.style.opacity = Math.max(1 - t / 0.6, out ? 1 - (shot.seconds - t) / out : 0, 0).toFixed(2);
+    shade.style.opacity = Math.max(1 - t / 0.6, out ? 1 - (length - t) / out : 0, 0).toFixed(2);
     stage.frame(dt, look, lerp(shot.time[0], shot.time[1], p));
     shot.act?.(t, p, dt);
     if (shot.indoor) {
@@ -451,14 +446,14 @@ export function playIntro(stage, done) {
       lights.sun.intensity *= 0.25;
     } else lights.room.intensity = 0;
     renderer.render(scene, camera);
-    if (t < shot.seconds) return;
+    if (t < length) return;
     if (index + 1 < SHOTS.length) cut(index + 1);
     else finish();
   }
 
   function begin() {
     sounds.start();
-    if (sounds.ctx) voices = SHOTS.map((_, i) => record(i));
+    if (sounds.ctx) voices = prepare().lines.map((line) => line.then((bytes) => bytes && sounds.ctx.decodeAudioData(bytes.slice().buffer)).catch(() => null));
     silence = lament(sounds, { from: before(death) + 0.8, to: before(death) + 6.5, end: before(SHOTS.length) });
     camera.clearViewOffset();
     addEventListener("keydown", key, true);

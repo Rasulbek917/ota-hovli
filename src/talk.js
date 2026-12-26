@@ -22,6 +22,9 @@ const WHY = {
 
 export const status = { ai: null, ovoz: false };
 
+/** Xato kodining o'yinchiga tushunarli izohi. */
+export const why = (code) => WHY[code] ?? "Xizmatda xatolik.";
+
 /** Kalitlar qo'shilganini tekshiradi (har suhbat ochilganda). */
 export async function refresh() {
   const shared = await server(), c = own();

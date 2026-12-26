@@ -20,12 +20,13 @@ import { Law } from "./law.js";
 import { Crowd } from "./crowd.js";
 import { Events, monthOf, upcoming, spin } from "./events.js";
 import { Birga } from "./birga.js";
-import { KeyMenu } from "./kalit.js";
+import { KeyMenu, own } from "./kalit.js";
 import { Raid } from "./reja.js";
 import { Panic } from "./vahima.js";
 import { grade, Ambience, Contacts, AutoScale } from "./real.js";
-import { hush, keysChanged, sayFree, server } from "./talk.js";
+import { hush, keysChanged, server, why } from "./talk.js";
 import { playIntro } from "./kirish.js";
+import { prepare, renew } from "./kinoovoz.js";
 import { Mic } from "./mic.js";
 import { TOUCH, touchControls, touchText } from "./touch.js";
 import { Thieves } from "./ogrilar.js";
@@ -406,7 +407,6 @@ function film(then) {
     models: kit, fields: map.fields,
     lights: { sky, sun, lamp, room: roomLight },
     name: life.profile ? `${life.profile.ism} ${life.profile.familiya}` : "",
-    speak: (text, voice) => sayFree(text, { female: false, volume: 1, ...voice }),
     frame(dt, look, time) {
       weather.update(dt, camera, look, false);
       light(look, time);
@@ -433,11 +433,20 @@ function enter(fresh = false) {
 }
 
 // o'yin ochilishidan oldin o'yinchi o'z AI kalitini kiritadi: server egasining hisobidan ketmaydi
+let filmVoices = null;
 const keyMenu = new KeyMenu({
-  changed: () => { keysChanged(); if (social) social.aiDown = 0; },
+  changed: () => { keysChanged(); if (social) social.aiDown = 0; filmVoices = renew(); },
+  // ElevenLabs kaliti ulangach kino ovozlari o'zi yaratiladi
+  voices: async () => {
+    const { ready, total, code } = await (filmVoices ?? prepare()).done;
+    return code ? `Kino ovozlari yaratilmadi (${ready}/${total}): ${why(code)}` : `Kino ovozlari tayyor (${total}/${total}).`;
+  },
   server: async () => !!(await server()).ai,
 });
 keyMenu.greet();
+// kalit allaqachon ulangan bo'lsa ovozlar oldindan tayyorlanadi (saqlanganlari qayta so'ralmaydi)
+if (own()?.ELEVENLABS_API_KEY) prepare();
+else server().then((has) => has.ovoz && prepare());
 
 const mainMenu = new MainMenu({
   keys: () => keyMenu.show(),
