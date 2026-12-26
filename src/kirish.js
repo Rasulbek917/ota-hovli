@@ -282,7 +282,7 @@ export function playIntro(stage, done) {
       act(t) { ailing(father, t, 1, 0.6 + Math.sin(t * 0.8) * 0.05, 0.9); kneel(hero, 1, t, 0.35); },
     },
     {
-      seconds: 8, indoor: true, time: [0.92, 0.925], from: [-4.75, 1.85, -20.35], to: [-4.65, 1.72, -20.2], look: [[-3.6, 0.75, -19.25], [-3.55, 0.8, -19.2]],
+      seconds: 8.5, indoor: true, time: [0.92, 0.925], from: [-4.75, 1.85, -20.35], to: [-4.65, 1.72, -20.2], look: [[-3.6, 0.75, -19.25], [-3.55, 0.8, -19.2]],
       who: "Otangiz", text: "Yerni tashlama. Hech kimga yomonlik qilma. Men sendan roziman, bolam…",
       setup: bedside,
       act(t) { ailing(father, t, 1, 0.6, 0.6); kneel(hero, 1, t, 0.4); },
@@ -338,6 +338,30 @@ export function playIntro(stage, done) {
   const spot = (v, [x, y, z]) => v.set(x, height(x, z) + y, z);
   let index = -1, t = 0, last = 0, over = false, spoken = false, silence = () => {};
 
+  // yozib qo'yilgan ovozlar (sounds/kino01.mp3 ...): telefonda ham eshitiladi
+  let voices = [], voice = null;
+  const record = (i) => fetch(`sounds/kino${String(i + 1).padStart(2, "0")}.mp3`)
+    .then((res) => (res.ok ? res.arrayBuffer() : Promise.reject(new Error("ovoz yo'q"))))
+    .then((data) => sounds.ctx.decodeAudioData(data))
+    .catch(() => null);
+  function quiet() {
+    voice?.stop();
+    voice = null;
+    globalThis.speechSynthesis?.cancel();
+  }
+  async function utter(shot, i) {
+    const buffer = await voices[i];
+    if (over || index !== i) return;
+    // yozuv ochilmasa qurilmaning bepul ovozi (bo'lsa)
+    if (!buffer) return stage.speak(shot.text, { voice: shot.voice ?? 0, mood: shot.who === "Otangiz" ? "shivir" : "tinch" });
+    const source = sounds.ctx.createBufferSource(), level = sounds.ctx.createGain();
+    source.buffer = buffer;
+    level.gain.value = 1.5;
+    source.connect(level).connect(sounds.out);
+    source.start(sounds.ctx.currentTime + 0.35);
+    voice = source;
+  }
+
   function say(shot) {
     spoken = true;
     caption.replaceChildren();
@@ -346,8 +370,8 @@ export function playIntro(stage, done) {
     caption.classList.remove("on");
     void caption.offsetWidth; // matn har kadrda qaytadan paydo bo'ladi
     caption.classList.add("on");
-    globalThis.speechSynthesis?.cancel();
-    stage.speak(shot.text, { voice: shot.voice ?? 0, mood: shot.who === "Otangiz" ? "shivir" : "tinch" });
+    quiet();
+    utter(shot, index);
   }
 
   function cut(i) {
@@ -355,6 +379,7 @@ export function playIntro(stage, done) {
     t = 0;
     const shot = SHOTS[i];
     caption.replaceChildren();
+    quiet();
     spoken = false;
     for (const body of cast) body.root.visible = false;
     for (const tool of hoes) tool.visible = false;
@@ -384,7 +409,7 @@ export function playIntro(stage, done) {
     hero.animate(0, 0);
     lights.room.color.copy(roomColor);
     lights.room.intensity = 0;
-    globalThis.speechSynthesis?.cancel();
+    quiet();
     root.remove();
     document.body.classList.remove("cine");
     done();
@@ -433,6 +458,7 @@ export function playIntro(stage, done) {
 
   function begin() {
     sounds.start();
+    if (sounds.ctx) voices = SHOTS.map((_, i) => record(i));
     silence = lament(sounds, { from: before(death) + 0.8, to: before(death) + 6.5, end: before(SHOTS.length) });
     camera.clearViewOffset();
     addEventListener("keydown", key, true);
