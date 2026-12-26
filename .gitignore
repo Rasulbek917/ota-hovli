@@ -9,6 +9,7 @@ kalitlar.env
 # qayta yig'iladigan va vaqtinchalik fayllar
 node_modules/
 dist/
+dasturlar/
 android/build/
 ovoz_kesh/
 models/preview/

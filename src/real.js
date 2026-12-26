@@ -22,6 +22,11 @@ export function grade(renderer) {
     "vec3 iblRadiance = getIBLRadiance( geometryViewDir, geometryNormal, material.roughness );",
     "vec3 iblRadiance = vec3( 0.0 );\n\t\tif ( material.roughness < 0.6 ) iblRadiance = getIBLRadiance( geometryViewDir, geometryNormal, material.roughness );",
   );
+  // yorug'i yetmaydigan chiroq (uzoq yoki o'chiq) piksel uchun hisoblanmaydi: ko'rinish o'sha, ish kamroq
+  THREE.ShaderChunk.lights_fragment_begin = THREE.ShaderChunk.lights_fragment_begin.replace(
+    /(getPointLightInfo\( pointLight[\s\S]*?)(RE_Direct\( directLight[^;]*;)/,
+    "$1if ( directLight.visible ) { $2 }",
+  );
   // havo qatlami: uzoqdagi narsalar osmon rangiga singib, ko'kimtir tortadi (chuqurlik seziladi)
   THREE.ShaderChunk.fog_fragment = THREE.ShaderChunk.fog_fragment.replace(
     "gl_FragColor.rgb = mix( gl_FragColor.rgb, fogColor, fogFactor );",

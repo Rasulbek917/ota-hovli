@@ -22,6 +22,7 @@ import { Events, monthOf, upcoming, spin } from "./events.js";
 import { Birga } from "./birga.js";
 import { newCode, normalize, supported } from "./aloqa.js";
 import { settings } from "./sozlama.js";
+import { Lod } from "./sodda.js";
 import { KeyMenu, own } from "./kalit.js";
 import { Raid } from "./reja.js";
 import { Panic } from "./vahima.js";
@@ -98,6 +99,7 @@ const roomLight = new THREE.PointLight(0xffffff, 0, 11, 1.3);
 scene.add(sky, sun, sun.target, lamp, roomLight);
 const ambience = new Ambience(renderer, scene);
 const contacts = new Contacts(scene);
+const lod = new Lod(scene); // uzoqdagi odam va hayvonlar soddaroq chiziladi
 
 const autoScale = new AutoScale(() => setRatio());
 function setRatio() {
@@ -391,6 +393,7 @@ function stop() {
   sounds.stop();
   renderer.setAnimationLoop(null);
   renderer.shadowMap.autoUpdate = true;
+  lod.reset(); // menyu va kirish videosida to'liq shakllar
   setFirstPerson(false);
   document.body.classList.remove("playing");
   aside = 0;
@@ -1709,6 +1712,7 @@ function step(dt, draw = true) {
   questHud.update(dt, { x: focus.x, z: focus.z, mounted: !!state.mount });
   ui.update(life, dt);
   if (!draw) return;
+  lod.update(camera.position, quality.lod);
   renderer.render(scene, camera);
   hud();
 }
@@ -1977,7 +1981,7 @@ function hud() {
 window.__game = {
   state, keys, renderer, scene, camera, map, life, farm, ui,
   quality: () => nextQuality(),
-  get actors() { return { weather, hero, stable, herd, people, world, physics, walker, rider, farmView, riding, doors, social, chat, work, homes, law, crowd, events, bazaar, usta, bubbles, sounds, mic, wild, wood, hunt, savdo, avlod, windows, suv, canal, wade, thieves, birga, raid, night, court, jarchi, hamroh, panic }; },
+  get actors() { return { lod, weather, hero, stable, herd, people, world, physics, walker, rider, farmView, riding, doors, social, chat, work, homes, law, crowd, events, bazaar, usta, bubbles, sounds, mic, wild, wood, hunt, savdo, avlod, windows, suv, canal, wade, thieves, birga, raid, night, court, jarchi, hamroh, panic }; },
   run(seconds) { for (let t = 0; t < seconds; t += 1 / 60) step(1 / 60, false); renderer.render(scene, camera); hud(); },
   /** Qahramonni (yoki otni) berilgan joyga kochiradi. */
   go(x, z, yaw = state.yaw) {
@@ -2264,6 +2268,7 @@ try {
   sessionStorage.removeItem("oyin-qayta");
   for (const button of document.querySelectorAll(".play")) button.disabled = false;
   resize();
+  lod.prepare(() => !state.playing); // soddalashtirish o'yin boshlanguncha bajarib qo'yiladi
   if (begin) {
     enter(!!begin.profile);
     // tovush brauzerda birinchi bosishdan keyin yonadi

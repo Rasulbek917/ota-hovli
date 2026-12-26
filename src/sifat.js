@@ -8,7 +8,7 @@ const KEY = "oyin-sifat";
 export const LEVELS = {
   past: { name: "Past (tez)", sight: 40, lod: 0.65, shadows: false, shadowEvery: 1, shadowSize: 512, ratio: 0.75, cap: 1 },
   orta: { name: "O‘rta", sight: phone ? 50 : 65, lod: 0.9, shadows: true, shadowEvery: 2, shadowSize: 1024, ratio: 1, cap: phone ? 1.35 : 1 },
-  yuqori: { name: "Yuqori", sight: phone ? 55 : 75, lod: 1, shadows: true, shadowEvery: 1, shadowSize: phone ? 1024 : 2048, ratio: 1, cap: phone ? 2 : 1.5 },
+  yuqori: { name: "Yuqori", sight: phone ? 55 : 75, lod: 1, shadows: true, shadowEvery: phone ? 2 : 1, shadowSize: phone ? 1024 : 2048, ratio: 1, cap: phone ? 2 : 1.5 },
 };
 
 const saved = (() => { try { return localStorage.getItem(KEY); } catch { return null; } })();

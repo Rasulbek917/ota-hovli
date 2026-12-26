@@ -54,6 +54,18 @@ const up = new THREE.Vector3(0, 1, 0);
 const quat = new THREE.Quaternion();
 const compose = (m, x, y, z, rot, sx = 1, sy = 1, sz = 1) => m.compose(new THREE.Vector3(x, y, z), quat.setFromAxisAngle(up, rot), new THREE.Vector3(sx, sy, sz));
 
+/** Modelning bo'laklari bitta shaklga qo'shiladi (chizish buyrug'i bo'lak soniga kamayadi). Mos kelmasa bo'lak-bo'lak qoladi. */
+export function joined(model) {
+  model.updateMatrixWorld(true);
+  const list = [];
+  model.traverse((n) => { if (n.isMesh) list.push(n.geometry.clone().applyMatrix4(n.matrixWorld)); });
+  if (list.length < 2) return list;
+  const look = (g) => `${!!g.index} ` + Object.entries(g.attributes).map(([k, a]) => `${k}:${a.itemSize}:${a.array.constructor.name}:${a.normalized}`).sort().join();
+  if (list.some((g) => look(g) !== look(list[0]))) return list;
+  const one = mergeGeometries(list);
+  return one ? [one] : list;
+}
+
 // ---------------------------------------------------------------- uzoqdagi sodda shakllar
 const plain = (g) => (g.index ? g.toNonIndexed() : g);
 function farShape(kind, box, model) {
@@ -98,14 +110,24 @@ class Detail {
 }
 
 function placeItems(scene, models, items, detail) {
-  const cells = new Map();
+  const cells = new Map(), sizes = new Map();
+  // yengil narsalar kattaroq katakka yig'iladi: chizish buyrug'i keskin kamayadi, ortiqcha uchburchak sezilmaydi
+  const cellOf = (name) => {
+    if (!sizes.has(name)) {
+      let n = 0;
+      models[name].traverse((o) => { if (o.isMesh) n += (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3; });
+      sizes.set(name, n <= 150 ? CELL * 3 : n <= 500 ? CELL * 2 : CELL);
+    }
+    return sizes.get(name);
+  };
   for (const item of items) {
     if (item.name === "urik" || item.name === "terak" || item.name === "archa") continue; // tabiat.js
-    const key = `${item.name}|${Math.floor(item.x / CELL)}|${Math.floor(item.z / CELL)}`;
+    const cell = cellOf(item.name);
+    const key = `${item.name}|${Math.floor(item.x / cell)}|${Math.floor(item.z / cell)}`;
     if (!cells.has(key)) cells.set(key, []);
     cells.get(key).push(item);
   }
-  const materials = new Map(), shapes = new Map(), boxes = new Map();
+  const materials = new Map(), shapes = new Map(), boxes = new Map(), pieces = new Map();
   const m = new THREE.Matrix4();
   for (const list of cells.values()) {
     const { name } = list[0];
@@ -118,24 +140,19 @@ function placeItems(scene, models, items, detail) {
     const view = VIEW[name] ?? { near: 90 };
     const material = materials.get(name);
     const size = (it) => [(it.sx ?? 1) * it.scale, name === "egat" ? 1 : it.scale, it.scale * (name === "koprik" ? 2 : 1)];
-    const make = (geometry, local) => {
+    const make = (geometry) => {
       const inst = new THREE.InstancedMesh(geometry, material, list.length);
-      list.forEach((it, i) => {
-        compose(m, it.x, height(it.x, it.z) + it.y, it.z, it.rot, ...size(it));
-        if (local) m.multiply(local);
-        inst.setMatrixAt(i, m);
-      });
+      list.forEach((it, i) => inst.setMatrixAt(i, compose(m, it.x, height(it.x, it.z) + it.y, it.z, it.rot, ...size(it))));
       inst.computeBoundingSphere();
       inst.receiveShadow = true;
       scene.add(inst);
       return inst;
     };
-    const near = [];
-    model.traverse((node) => {
-      if (!node.isMesh) return;
-      const inst = make(node.geometry, node.matrixWorld);
+    if (!pieces.has(name)) pieces.set(name, joined(model));
+    const near = pieces.get(name).map((geometry) => {
+      const inst = make(geometry);
       inst.castShadow = view.shadow !== false;
-      near.push(inst);
+      return inst;
     });
     let far = null;
     if (view.lod) {

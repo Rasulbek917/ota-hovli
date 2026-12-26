@@ -4,7 +4,7 @@ import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { HOUSES } from "./houses.js";
 import { height } from "./layout.js";
-import { clay } from "./world.js";
+import { clay, joined } from "./world.js";
 import { paint } from "./material.js";
 
 export const HOUSE_NAMES = new Set(["uy", "qoshni_uy", "uy_kichik", "uy_ayvonli", "uy_ikki_qavat", "uy_burchak", "uy_tunuka"]);
@@ -100,7 +100,6 @@ export class Homes {
     for (const name of FURNITURE_NAMES) {
       const list = placed[name];
       if (!list.length) continue;
-      models[name].updateMatrixWorld(true);
       const material = clay();
       // mahalla bo'laklariga bo'lib: orqadagi va uzoqdagi uylarning jihozi chizilmaydi
       const blocks = new Map();
@@ -108,9 +107,7 @@ export class Homes {
         const key = `${Math.floor(it.x / 40)},${Math.floor(it.z / 40)}`;
         (blocks.get(key) ?? blocks.set(key, []).get(key)).push(it);
       }
-      models[name].traverse((n) => {
-        if (!n.isMesh) return;
-        const geometry = n.geometry.clone().applyMatrix4(n.matrixWorld);
+      for (const geometry of joined(models[name])) {
         for (const block of blocks.values()) {
           const mesh = new THREE.InstancedMesh(geometry, material, block.length);
           block.forEach((it, i) => mesh.setMatrixAt(i, m.compose(p.set(it.x, it.y, it.z), q.setFromAxisAngle(up, it.rot), one.set(it.sx, 1, 1))));
@@ -119,7 +116,7 @@ export class Homes {
           scene.add(mesh);
           (this.furniture ??= []).push(mesh);
         }
-      });
+      }
     }
 
     // ---------------- darvoza tabaqalari: kunduzi ochiq (ko'rinmaydi), kechqurun aylanib yopiladi
