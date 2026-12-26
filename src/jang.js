@@ -102,6 +102,8 @@ export class Army {
     this.groups = []; // dushman to'dalari
     this.guards = []; // bir joyda turadigan o'z askarlar (shahar va qo'rg'on soqchilari)
     this.clock = 0;
+    this.serial = 0;
+    this.remote = null; // do'st qo'shini (urush.js)
     this.sword = blade(hero);
     this.stand = null;
     this.bar = this.orderBar();
@@ -112,6 +114,8 @@ export class Army {
   get camp() { return this.groups.find((g) => g.kind === "camp") ?? null; }
   get foes() { return this.groups.flatMap((g) => g.foes); }
   get limit() { return this.hooks.limit?.() ?? 10; }
+  /** Mening jangchilarim uradigan hamma nishon: to'dalar va (do'st bo'lsa) uning tomonidagi dushmanlar. */
+  get hostiles() { return this.remote ? [...this.foes, ...this.remote.hostile] : this.foes; }
   get player() { return this.hooks.player(); }
 
   // ---------------------------------------------------------------- sahna
@@ -155,7 +159,7 @@ export class Army {
 
   /** Yigit yoki o'g'ri: yo'l topish (work.go) kutadigan shakl. */
   actor(kind, stats, side) {
-    const unit = { kind, side, stats, body: null, horse: null, ground: null, path: null, indoors: false, speed: 0, cool: rand(0, 0.8), swing: 0, stun: 0, fall: 0, hp: stats.hp, phase: Math.random() * 9 };
+    const unit = { uid: ++this.serial, kind, side, stats, body: null, horse: null, ground: null, path: null, indoors: false, speed: 0, cool: rand(0, 0.8), swing: 0, stun: 0, fall: 0, hp: stats.hp, phase: Math.random() * 9 };
     this.body(stats.model ?? kind).then((body) => {
       if (unit.gone) return this.scene.remove(body.root);
       unit.body = body;
@@ -400,7 +404,7 @@ export class Army {
   /** Qahramon oldidagi tirik o'g'ri (urish tugmasi uchun). */
   foe(pos, yaw) {
     let best = null, near = 2.1;
-    for (const f of this.foes) {
+    for (const f of this.hostiles) {
       if (!f.body || f.hp <= 0) continue;
       const p = f.body.root.position, d = gap(pos, p);
       if (d < near && (d < 0.9 || faces(pos, yaw, p))) { best = f; near = d; }
@@ -411,7 +415,7 @@ export class Army {
   /** Qahramon qilichi tegdi. */
   strike(foe) {
     if (!foe || foe.hp <= 0 || gap(this.player.position, foe.body.root.position) > 2.4) return;
-    foe.group.engaged = true;
+    if (foe.group) foe.group.engaged = true;
     this.damage(foe, PLAYER_POWER * rand(0.85, 1.2), this.player.position);
   }
 
@@ -419,21 +423,27 @@ export class Army {
   charge(yaw, speed) {
     const p = this.player.position;
     let hit = 0;
-    for (const f of this.foes) {
+    for (const f of this.hostiles) {
       if (!f.body || f.hp <= 0 || hit >= 2) continue;
       const q = f.body.root.position;
       if (gap(p, q) > 3.4 || !faces(p, yaw, q, -0.4)) continue;
-      f.group.engaged = true;
+      if (f.group) f.group.engaged = true;
       this.damage(f, PLAYER_POWER * rand(0.9, 1.2) * (1 + Math.min(12, speed) / 9), p);
       hit++;
     }
   }
 
   get armed() {
-    return this.groups.some((g) => g.won === undefined && g.foes.some((f) => f.hp > 0 && f.body && gap(f.body.root.position, this.player.position) < 22));
+    const near = (f) => f.hp > 0 && f.body && gap(f.body.root.position, this.player.position) < 22;
+    return this.groups.some((g) => g.won === undefined && g.foes.some(near)) || !!this.remote?.hostile.some(near);
   }
 
   damage(unit, amount, from) {
+    // do'stning jangchisi: sog'lig'ini egasi hisoblaydi
+    if (unit.remote) {
+      this.hooks.sound?.(Math.random() < 0.6 ? "qilich" : "musht", unit.body.root.position, 40);
+      return this.remote.hit(unit, amount);
+    }
     const p = unit.body.root.position, front = faces(p, unit.body.root.rotation.y, from, 0.3);
     const guard = unit.side === 0 && (this.data.order === "himoya" || !!unit.home);
     const block = front ? (unit.stats.shield ? (guard ? 0.7 : 0.35) : guard ? 0.3 : 0.08) : 0;
@@ -572,7 +582,7 @@ export class Army {
       }
     }
     const reach = order === "hujum" ? 35 : order === "himoya" ? 4.5 : order === "toxta" ? 2.3 : 3.2;
-    const target = this.pickFoe(unit, this.foes, reach, order === "himoya" ? player : p);
+    const target = this.pickFoe(unit, this.hostiles, reach, order === "himoya" ? player : p);
     if (target) return this.fight(unit, target, target.body.root.position, dt);
     let goal;
     if (order === "toxta") goal = unit.hold ??= { x: p.x, z: p.z };
@@ -600,7 +610,8 @@ export class Army {
     if (this.busy(foe, dt)) return;
     const body = foe.body, p = body.root.position;
     if (chase) {
-      const man = this.pickFoe(foe, this.guards.length ? [...this.units, ...this.guards] : this.units, 30, p);
+      const allies = this.remote?.allies ?? [];
+      const man = this.pickFoe(foe, this.guards.length || allies.length ? [...this.units, ...this.guards, ...allies] : this.units, 30, p);
       const toPlayer = this.hooks.down() ? Infinity : gap(p, player);
       // yaqinroq nishon: yigit yoki qahramonning o'zi
       if (man && gap(p, man.body.root.position) < toPlayer + 0.5) return this.fight(foe, man, man.body.root.position, dt);
@@ -673,6 +684,7 @@ export class Army {
     if (group.kind === "camp") this.data.next = this.now + 1.2;
     this.hooks.sound?.("pul", this.player.position);
     this.hooks.toast(`G‘alaba! Dushman asirga olindi. Mukofot ${som(bounty)}, obro‘yingiz oshdi.${back.length ? ` Asirdagi ${back.map((m) => m.name).join(", ")} ozod bo‘ldi.` : ""}`, 10);
+    if (group.helper) this.remote?.share(group.helper, bounty);
     group.onWin?.();
     this.hooks.won?.(group);
     this.hooks.changed();
@@ -711,10 +723,10 @@ export class Army {
       if (body.root.visible && i === 0) body.root.rotation.y = -Math.PI / 2;
     }
     const men = this.data.men.length;
-    this.bar.hidden = !men;
-    if (men) {
+    this.bar.hidden = !men && !this.remote?.present;
+    if (!this.bar.hidden) {
       this.count.textContent = `${this.units.filter((u) => u.hp > 0).length}/${men}`;
-      for (const b of this.bar.querySelectorAll("button")) b.classList.toggle("on", b.dataset.order === this.data.order);
+      for (const b of this.bar.querySelectorAll("button[data-order]")) b.classList.toggle("on", b.dataset.order === this.data.order);
     }
 
     // xon topshiriq bergan bo'lsa, qo'shinsiz ham qarorgoh paydo bo'ladi
@@ -733,7 +745,7 @@ export class Army {
         continue;
       }
       if (!group.foes.every((f) => f.body)) continue;
-      if (!group.engaged && !this.hooks.down() && (d < group.sight || group.foes.some((f) => f.hp < f.stats.hp))) {
+      if (!group.engaged && !this.hooks.down() && (d < group.sight || (d < group.leash && group.foes.some((f) => f.hp < f.stats.hp)))) {
         group.engaged = true;
         const lead = group.foes.find((f) => f.hp > 0);
         if (lead) this.hooks.say?.(lead.body, pick(["Kim u? Qurolga!", "Hoy, ushlanglar!", "Taslim bo‘l, bo‘lmasa o‘zing tur!"]));
@@ -748,13 +760,14 @@ export class Army {
       }
       if (group.foes.every((f) => f.hp <= 0)) this.win(group);
     }
-    const fighting = this.groups.some((g) => g.engaged);
+    const fighting = this.groups.some((g) => g.engaged) || !!this.remote?.fighting;
     // jang ketmayotgan paytda sekin tiklanish
     if (!fighting) {
       for (const u of this.units) if (u.hp > 0 && u.hp < u.stats.hp) u.man.hp = u.hp = Math.min(u.stats.hp, u.hp + dt * 0.8);
     }
 
     const all = [...this.units, ...this.guards, ...this.foes];
+    for (const u of this.remote?.all ?? []) u.on = 0;
     for (const u of all) {
       u.on = 0;
       // otliqning mantiqi yerdagi nuqtada yuradi (kadr oxirida egarga qaytariladi)
@@ -785,7 +798,7 @@ export class Army {
     body.root.visible = gap(body.root.position, player) < 110;
     if (!body.root.visible || this.busy(unit, dt)) return;
     const p = body.root.position, home = unit.home;
-    const target = this.pickFoe(unit, this.foes, 20, home);
+    const target = this.pickFoe(unit, this.hostiles, 20, home);
     if (target) return this.fight(unit, target, target.body.root.position, dt);
     if (gap(p, home) > 0.5) {
       this.walk(unit, home.x, home.z, dt, 1.7, 0.4);
@@ -819,7 +832,7 @@ export class Army {
 
   /** Jangchilar bir-birining ichiga kirib ketmaydi. */
   separate(dt) {
-    const all = [...this.units, ...this.guards, ...this.foes].filter((u) => u.body && u.hp > 0);
+    const all = [...this.units, ...this.guards, ...this.foes, ...(this.remote?.all ?? [])].filter((u) => u.body && u.hp > 0);
     for (let i = 0; i < all.length; i++) {
       for (let j = i + 1; j < all.length; j++) {
         const a = all[i].body.root.position, b = all[j].body.root.position;

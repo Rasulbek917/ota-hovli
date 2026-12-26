@@ -17,7 +17,14 @@ const clean = (d) => ({
   x: num(d.x, -1000, 1000), y: num(d.y, -50, 200), z: num(d.z, -1000, 1000),
   r: num(d.r, -100, 100), v: num(d.v, 0, 20), t: num(d.t, 0, 1),
   a: word(d.a, 12), s: word(d.s, 8),
+  // urushga rozilik va do'stning jangchilari: [uid, tur, x, z, burilish, sog'liq %, zarba]
+  w: d.w === 1 ? 1 : 0,
+  u: (Array.isArray(d.u) ? d.u : []).slice(0, 32).filter(Array.isArray).map((a) => [
+    num(a[0], 1, 1e9), Math.round(num(a[1], 0, 8)), num(a[2], -1000, 1000), num(a[3], -1000, 1000), num(a[4], -100, 100), num(a[5], 0, 100), num(a[6], 0, 1),
+  ]),
 });
+/** Jangchi zarbasi yoki to'lov. */
+const blow = (d) => ({ n: num(d.n, -1, 1e9), d: num(d.d, 0, 60), pay: num(d.pay, 0, 5e6), why: num(d.why, 0, 2) });
 
 /** Boshi ustidagi ism yozuvi. */
 function label(text) {
@@ -40,7 +47,7 @@ function label(text) {
 }
 
 export class Birga {
-  /** models - {qishloqi, ot}; state() - o'z holatim; hooks: toast(matn, s), hurt(zarar, x, z), said(body, matn), changed() */
+  /** models - {qishloqi, ot}; state() - o'z holatim; hooks: toast(matn, s), hurt(zarar, x, z), said(body, matn), changed(), blow(id, zarba) */
   constructor(scene, models, state, hooks) {
     Object.assign(this, { scene, models, state, hooks });
     this.others = new Map();
@@ -97,6 +104,7 @@ export class Birga {
       // yangi kelgan darrov meni ko'rsin
       if (!known) this.beat(true);
     } else if (data.k === "bye") this.gone(id);
+    else if (data.k === "h" && data.to === myId && data.n !== undefined) this.hooks.blow?.(id, blow(data));
     else if (data.k === "h" && data.to === myId) {
       const from = this.others.get(id)?.to, me = this.mine;
       if (from && me && Math.hypot(from.x - me.x, from.z - me.z) <= 3) this.struck({ from: from.name, power: data.power === 2 ? 2 : 1, x: from.x, z: from.z });
@@ -154,7 +162,7 @@ export class Birga {
       if (!res.ok) throw new Error(String(res.status));
       const { players = [], hits = [] } = await res.json();
       if (!this.room) {
-        for (const p of players) this.meet(p);
+        for (const p of players) this.meet(clean(p));
         const here = new Set(players.map((p) => p.id));
         for (const id of this.others.keys()) if (!here.has(id)) this.gone(id);
         for (const hit of hits) this.struck(hit);
@@ -168,6 +176,7 @@ export class Birga {
   }
 
   struck(hit) {
+    if (hit.n !== undefined) return this.hooks.blow?.(word(hit.id, 24), blow(hit));
     this.hooks.toast(`${hit.from} sizni ${hit.power > 1 ? "asbob bilan " : ""}urdi!`, 3);
     this.hooks.hurt(hit.power > 1 ? 14 : 7, hit.x, hit.z);
   }

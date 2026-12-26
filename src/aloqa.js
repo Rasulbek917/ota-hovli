@@ -117,7 +117,7 @@ export class Room {
   }
 
   async receive(bytes) {
-    if (bytes.length < 29 || bytes.length > 2000) return;
+    if (bytes.length < 29 || bytes.length > 6000) return;
     try {
       const plain = await crypto.subtle.decrypt({ name: "AES-GCM", iv: bytes.slice(0, 12) }, this.key, bytes.slice(12));
       const data = JSON.parse(dec.decode(plain));

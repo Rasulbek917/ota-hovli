@@ -15,6 +15,8 @@ const clean = (id, d) => ({
   x: num(d.x, -1000, 1000), y: num(d.y, -50, 200), z: num(d.z, -1000, 1000),
   r: num(d.r, -100, 100), v: num(d.v, 0, 20), t: num(d.t, 0, 1),
   a: word(d.a, 12), s: word(d.s, 8),
+  w: d.w === 1 ? 1 : 0,
+  u: (Array.isArray(d.u) ? d.u : []).slice(0, 32).filter(Array.isArray).map((a) => a.slice(0, 7).map((v) => num(v, -1e9, 1e9))),
 });
 
 /** Bitta so'rov: o'zimnikini qabul qiladi, boshqalarni va menga tegishli zarbalarni qaytaradi. */
@@ -29,10 +31,15 @@ export function exchange(data, now = Date.now()) {
   }
   me.state = clean(id, data);
   me.seen = now;
-  for (const hit of (Array.isArray(data.hits) ? data.hits : []).slice(0, 4)) {
+  for (const hit of (Array.isArray(data.hits) ? data.hits : []).slice(0, 24)) {
     const other = players.get(word(hit?.to, 24));
-    if (!other || other === me || other.inbox.length > 8) continue;
-    // zarba faqat yonma-yon turganda o'tadi
+    if (!other || other === me || other.inbox.length > 40) continue;
+    // jangchi zarbasi yoki to'lov: jangchilar egasidan uzoqda bo'lishi mumkin
+    if (hit.n !== undefined) {
+      other.inbox.push({ id, n: num(hit.n, -1, 1e9), d: num(hit.d, 0, 60), pay: num(hit.pay, 0, 5e6), why: num(hit.why, 0, 2) });
+      continue;
+    }
+    // qo'l zarbasi faqat yonma-yon turganda o'tadi
     if (Math.hypot(other.state.x - me.state.x, other.state.z - me.state.z) > 3) continue;
     other.inbox.push({ from: me.state.name, power: hit.power === 2 ? 2 : 1, x: me.state.x, z: me.state.z });
   }
@@ -47,7 +54,7 @@ export async function tarmoq(req, res, { hosts, scheme }) {
     return json(403, { xato: "begona" });
   let body = "";
   for await (const part of req) {
-    if ((body += part).length > 2000) return json(413, { xato: "katta" });
+    if ((body += part).length > 8000) return json(413, { xato: "katta" });
   }
   let data;
   try {

@@ -4,6 +4,7 @@ import { createPhysics } from "./physics.js";
 import { Herd, Hero, Horse, Stable } from "./actors.js";
 import { clone as cloneModel } from "three/addons/utils/SkeletonUtils.js";
 import { Realm } from "./xonlik.js";
+import { Urush } from "./urush.js";
 import { OTLAR, Usta } from "./usta.js";
 import { NightThieves } from "./tungi.js";
 import { Court } from "./yigin.js";
@@ -182,7 +183,7 @@ function load() {
     return null;
   }
 }
-let canal, cargo, story, mowers, poverty, windows, suv, weather, thieves, army, realm;
+let canal, cargo, story, mowers, poverty, windows, suv, weather, thieves, army, realm, urush;
 const wade = { water: null, sink: 0, walked: 0, still: 0, x: 0, z: 0 };
 const saved = load();
 const life = { ...newLife(), ...saved?.life };
@@ -551,6 +552,7 @@ function pauseMenu() {
   ui.show("Menyu", () => [
     ui.row(life.profile ? `${life.profile.ism} ${life.profile.familiya}` : "O‘yin", `${life.day}-kun · o‘yin o‘zi ham saqlanib boradi`, "Davom etish", true, () => ui.close()),
     ui.row("Do‘st bilan o‘ynash", birga.code ? `Xona: ${birga.code}` : "Uzoqda bo‘lsangiz ham, xona kodi bilan", "Ochish", true, () => { ui.close(); if (locked()) document.exitPointerLock(); mainMenu.show("friend"); }),
+    ...(urush.present ? [ui.row(urush.war ? "Urush ketyapti" : "Do‘st bilan urush", urush.war ? "Qo‘shinlaringiz bir-biriga qarshi." : "Hozir ittifoqchisiz. Urush ikkovingiz rozi bo‘lsa boshlanadi.", urush.label, true, () => urush.toggle())] : []),
     ui.row("Saqlash", "Hozirgi holat yozib qo‘yiladi", "Saqlash", true, () => { save(); ui.toast("O‘yin saqlandi."); }),
     ui.row("Sozlamalar", "Sezgirlik, tovush, grafika, to‘liq ekran", "Ochish", true, () => { ui.close(); if (locked()) document.exitPointerLock(); mainMenu.show("tune"); }),
     ui.row("AI kalitlari", "O‘zingizning OpenRouter, OpenAI, Gemini, ElevenLabs kalitlaringiz", "Ochish", true, () => { ui.close(); keyMenu.show(); }),
@@ -1026,7 +1028,10 @@ function knockout(cause = "fight") {
   chat.close();
   ui.close();
   ui.toast("Ko‘z oldingiz qorong‘ilashdi… hushingizdan ketdingiz.", 5);
-  if (cause === "fight") army?.playerDown();
+  if (cause === "fight") {
+    army?.playerDown();
+    urush?.playerDown();
+  }
   const note = cause === "hunger" ? "yigit ochlik va chanqoqdan hushidan ketdi" : cause === "posbon" ? "posbon o‘g‘rilik qilgan yigitni urib yiqitdi" : "begona yigit janjalda kaltak yeb hushidan ketdi";
   crowd.start(walker.pos, null, note, () => { if (state.faint) state.faint.rise = true; });
 }
@@ -1705,6 +1710,7 @@ function step(dt, draw = true) {
   jarchi.update(dt, player().position);
   hamroh.update(dt, player().position);
   army.update(dt);
+  urush.update(dt);
   realm.update(dt);
   wild.update(dt, player().position, hour);
   wood.update(dt, player().position);
@@ -2025,7 +2031,7 @@ function hud() {
 window.__game = {
   state, keys, renderer, scene, camera, map, life, farm, ui,
   quality: () => nextQuality(),
-  get actors() { return { lod, weather, hero, stable, herd, people, world, physics, walker, rider, farmView, riding, doors, social, chat, work, homes, law, crowd, events, bazaar, usta, bubbles, sounds, mic, wild, wood, hunt, savdo, avlod, windows, suv, canal, wade, thieves, birga, raid, night, court, jarchi, hamroh, panic, army, realm }; },
+  get actors() { return { lod, weather, hero, stable, herd, people, world, physics, walker, rider, farmView, riding, doors, social, chat, work, homes, law, crowd, events, bazaar, usta, bubbles, sounds, mic, wild, wood, hunt, savdo, avlod, windows, suv, canal, wade, thieves, birga, raid, night, court, jarchi, hamroh, panic, army, realm, urush }; },
   run(seconds) { for (let t = 0; t < seconds; t += 1 / 60) step(1 / 60, false); renderer.render(scene, camera); hud(); },
   /** Qahramonni (yoki otni) berilgan joyga kochiradi. */
   go(x, z, yaw = state.yaw) {
@@ -2172,10 +2178,12 @@ try {
       v: state.mount ? Math.abs(riding.speed) : state.heroSpeed, a: action ? action.kind : state.dance ? "raqs" : "",
       t: action ? Math.min(1, action.t / action.dur) : state.dance ? (sounds.beat() / 16) % 1 : 0,
       s: state.mount ? "ot" : state.faint || state.sleeping ? "lie" : state.pose?.type ?? "",
+      ...urush?.snapshot(),
     };
   }, {
     toast: (text, s) => ui.toast(text, s), hurt,
     said: (body, text) => bubbles.say(body, text, 6),
+    blow: (id, hit) => urush?.take(id, hit),
     changed: () => {
       $("friend-open").hidden = !birga.count;
       if (!birga.count) closeFriendForm();
@@ -2308,6 +2316,9 @@ try {
       sound: (kind, at, reach) => sounds.playAt(kind, at, player().position, state.yaw, reach ?? 30),
       horse: () => new Horse(cloneModel(models.ot), true), limit: () => realm?.limit ?? 10, won: (group) => realm?.won(group),
     },
+  });
+  urush = new Urush(army, birga, life, {
+    toast: (text, s) => ui.toast(text, s), hurt, changed: () => save(), down: () => !!(state.faint || state.sleeping),
   });
   realm = new Realm({
     scene, life, ui, army, physics,

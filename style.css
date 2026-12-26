@@ -384,4 +384,6 @@ body.cine #scene { position: fixed; inset: 0; }
 .touch #army span { font-size: .68rem; padding: 8px 7px; }
 .touch #army kbd { display: none; }
 .touch #hud:has(#army:not([hidden])) #toast { top: 88px; }
+.touch #hud:has(#friend-open:not([hidden])) #army { top: 58px; }
+.touch #hud:has(#friend-open:not([hidden])):has(#army:not([hidden])) #toast { top: 100px; }
 #hud:has(#panel:not([hidden])) #army, #hud:has(#bigmap:not([hidden])) #army, #hud:has(#chat:not([hidden])) #army, .touch #hud:has(#more:not([hidden])) #army { display: none; }
