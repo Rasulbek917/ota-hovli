@@ -4,6 +4,7 @@ import { height } from "./layout.js";
 import { inWater } from "./tabiat.js";
 import { BEAT, build, SAMPLE_RATE } from "./musiqa.js";
 import { retry } from "./yuklash.js";
+import { onSettings, settings } from "./sozlama.js";
 
 const EVERY = { sigir: 22, qoy: 14, echki: 13, eshak: 45, tovuq: 9, xoroz: 26, ot: 34 }; // o'rtacha necha soniyada bir
 const SR = 22050;
@@ -327,7 +328,8 @@ export class Sounds {
     if (!Audio) return;
     const ctx = (this.ctx = new Audio());
     this.out = ctx.createGain();
-    this.out.gain.value = 0.55;
+    this.out.gain.value = 0.55 * settings.volume;
+    onSettings((s) => { this.out.gain.value = 0.55 * s.volume; });
     const limiter = ctx.createDynamicsCompressor(); // bir nechta tovush qo'shilganda xirillamaydi
     this.out.connect(limiter).connect(ctx.destination);
     // shovqin namunasi: bozor g'uvillashi va bayram doirasi uchun

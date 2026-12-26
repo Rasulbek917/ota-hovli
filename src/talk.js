@@ -2,6 +2,7 @@
 // to'g'ridan-to'g'ri ketadi, aks holda serverdagi /api orqali (u yerdagi kalitlar brauzerga kelmaydi).
 import { chat, hasVoice, isWav, provider, tidy, voiceChain } from "./aicore.js";
 import { own } from "./kalit.js";
+import { settings } from "./sozlama.js";
 
 const WHY = {
   "telefon-aloqa": "Kompyuterga ulanmadi. TELEFON.bat ochiqmi, bir Wi-Fi’damisiz?",
@@ -99,13 +100,14 @@ function speakFree(text, { female, voice, mood, volume }) {
   const [rate, pitch] = TONES[mood] ?? TONES.tinch;
   u.rate = rate;
   u.pitch = pitch + ((Math.abs(Math.trunc(Number(voice)) || 0) % 7) - 3) * 0.05; // har odamda biroz boshqacha
-  u.volume = Math.min(1, volume);
+  u.volume = Math.min(1, volume) * settings.voice * settings.volume;
   synth.speak(u);
 }
 
 /** Gapni ovoz chiqarib aytadi. Oldingi ovoz to'xtaydi. onError bir marta xabar beradi. */
 export async function say(text, { female, voice, mood, volume = 1 }, onError) {
-  if (volume <= 0.02) return;
+  // ovoz o'chirilgan bo'lsa xizmatdan so'ralmaydi (kredit ketmaydi)
+  if (volume <= 0.02 || !(settings.voice * settings.volume)) return;
   if (freeVoice()) {
     synth.cancel();
     return speakFree(text, { female, voice, mood, volume });
@@ -128,7 +130,7 @@ export async function say(text, { female, voice, mood, volume = 1 }, onError) {
     if (mine !== ticket) return; // bu orada boshqa gap aytildi
     playing?.pause();
     playing = new Audio(url);
-    playing.volume = Math.min(1, volume);
+    playing.volume = Math.min(1, volume) * settings.voice * settings.volume;
     await playing.play();
   } catch (error) {
     if (error.name === "AbortError") return;

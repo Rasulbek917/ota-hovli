@@ -22,6 +22,7 @@ const types = {
   ".png": "image/png",
   ".jpg": "image/jpeg",
   ".json": "application/json", ".ogg": "audio/ogg", ".mp3": "audio/mpeg",
+  ".webmanifest": "application/manifest+json",
   ".apk": "application/vnd.android.package-archive",
 };
 

@@ -77,6 +77,18 @@ kbd { font: 600 .78rem/1 inherit; display: inline-block; min-width: 1.7em; text-
   background: var(--paper); padding: 11px 18px; border-radius: 6px; font-weight: 650; box-shadow: 0 6px 24px #0003;
 }
 #toast { bottom: 154px; background: var(--ink); color: var(--paper); font-weight: 500; }
+/* do'stga yozish: tugma kichik xarita ostida, telefonda yuqoridagi tugmalar qatorida */
+#friend-open { position: absolute; right: 20px; top: 220px; pointer-events: auto; font: inherit; font-weight: 700; font-size: .85rem; padding: 8px 14px; border: 0; border-radius: 8px; background: var(--paper); color: var(--ink); cursor: pointer; }
+.touch #friend-open { top: 8px; right: calc(224px + env(safe-area-inset-right)); height: 46px; }
+#friend-form { position: absolute; left: 50%; bottom: 200px; translate: -50% 0; display: flex; gap: 6px; width: min(92vw, 420px); pointer-events: auto; z-index: 6; }
+#friend-form[hidden] { display: none; }
+#friend-form input { flex: 1; min-width: 0; font: inherit; padding: 10px 12px; border: 1px solid #0004; border-radius: 8px; background: #fff; color: #16181a; }
+#friend-form button { font: inherit; font-weight: 700; padding: 10px 14px; border: 0; border-radius: 8px; background: #16181a; color: #fff; cursor: pointer; }
+/* telefonda klaviatura pastni yopadi: yozuv qatori yuqorida turadi */
+.touch #friend-form { bottom: auto; top: 62px; }
+#main-menu .slider span { display: flex; justify-content: space-between; gap: 8px; }
+#main-menu .slider input { padding: 0; accent-color: #16181a; }
+:is(#main-menu) .room-code { font-size: 1.9rem; font-weight: 800; letter-spacing: .14em; text-align: center; user-select: all; }
 #status {
   position: absolute; left: 50%; top: 66px; translate: -50% 0; width: max-content; max-width: 92vw; text-align: center;
   background: var(--ink); color: var(--paper); padding: 6px 14px; border-radius: 6px; font-weight: 600; font-size: .9rem;

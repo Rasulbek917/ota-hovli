@@ -66,14 +66,15 @@ public class MainActivity extends Activity {
 
     /** O'yinchi o'z kalitini kiritsa, so'rov shu to'rt xizmatning o'ziga ketadi. */
     private static final java.util.Set<String> AI = new java.util.HashSet<>(java.util.Arrays.asList(
-        "api.openai.com", "openrouter.ai", "generativelanguage.googleapis.com", "api.elevenlabs.io"));
+        "api.openai.com", "openrouter.ai", "generativelanguage.googleapis.com", "api.elevenlabs.io",
+        "broker.emqx.io", "broker.hivemq.com")); // do'st bilan o'ynash uzatgichlari
 
     /** Faqat APK ichidagi fayllar va AI xizmatlari beriladi: sahifa boshqa joyga chiqolmaydi. */
     private class Files extends WebViewClient {
         @Override
         public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
             String path = request.getUrl().getPath();
-            if ("https".equals(request.getUrl().getScheme()) && AI.contains(request.getUrl().getHost())) return null; // oddiy internet so'rovi
+            if (("https".equals(request.getUrl().getScheme()) || "wss".equals(request.getUrl().getScheme())) && AI.contains(request.getUrl().getHost())) return null; // oddiy internet so'rovi
             if (!HOST.equals(request.getUrl().getHost()) || path == null || path.contains("..")) return missing();
             path = path.equals("/") ? "index.html" : path.substring(1);
             try {

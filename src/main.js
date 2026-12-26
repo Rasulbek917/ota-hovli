@@ -20,6 +20,8 @@ import { Law } from "./law.js";
 import { Crowd } from "./crowd.js";
 import { Events, monthOf, upcoming, spin } from "./events.js";
 import { Birga } from "./birga.js";
+import { newCode, normalize, supported } from "./aloqa.js";
+import { settings } from "./sozlama.js";
 import { KeyMenu, own } from "./kalit.js";
 import { Raid } from "./reja.js";
 import { Panic } from "./vahima.js";
@@ -382,6 +384,7 @@ function stop() {
   keys.clear();
   ui.close();
   chat.close();
+  closeFriendForm();
   mic.cancel();
   hush();
   bubbles.clear();
@@ -396,6 +399,69 @@ function stop() {
   scrollTo(0, 0);
   drawIntro();
 }
+
+// ---------------------------------------------------------------- do'st bilan o'ynash
+function enterRoom(code) {
+  sessionStorage.setItem("oyin-xona", code);
+  birga.join(code);
+}
+
+/** Yangi xona: birinchi uzatgich ochilmasa, zaxirasiga o'tiladi. */
+function createRoom() {
+  const code = newCode(0);
+  enterRoom(code);
+  setTimeout(() => {
+    if (birga.code === code && !birga.connected) enterRoom(newCode(1));
+    mainMenu.refresh();
+  }, 8000);
+}
+
+function leaveRoom() {
+  sessionStorage.removeItem("oyin-xona");
+  birga.leave();
+}
+
+/** Do'stning yoniga o'tish: qishloq katta, bir-birini topish qiyin. */
+function visitFriend() {
+  const friend = birga?.friends()[0];
+  if (!friend || !state.playing) return "Avval o‘yinga kiring.";
+  if (state.mount || riding.busy || state.sleeping || state.faint || state.pose || raid.carrying) return "Avval turing yoki otdan tushing.";
+  const x = friend.x - Math.sin(friend.r) * 1.6, z = friend.z - Math.cos(friend.r) * 1.6;
+  walker.teleport(x, Math.max(friend.y, height(x, z)), z);
+  hero.root.position.copy(walker.pos);
+  state.yaw = hero.root.rotation.y = friend.r; // do'stga qarab turadi
+  return null;
+}
+
+function openFriendForm() {
+  if (!birga?.count || state.sleeping) return;
+  if (locked()) document.exitPointerLock();
+  keys.clear();
+  $("friend-form").hidden = false;
+  $("friend-input").focus();
+}
+
+function closeFriendForm() {
+  $("friend-form").hidden = true;
+  $("friend-input").blur();
+}
+
+$("friend-open").addEventListener("click", openFriendForm);
+$("friend-form").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const line = birga.say($("friend-input").value);
+  if (line) {
+    bubbles.say(hero, line, 5);
+    ui.toast(`Siz: ${line}`, 3);
+  }
+  $("friend-input").value = "";
+  closeFriendForm();
+});
+// yozayotganda o'yin tugmalari ishlamaydi
+$("friend-form").addEventListener("keydown", (e) => {
+  e.stopPropagation();
+  if (e.code === "Escape") closeFriendForm();
+});
 
 // ---------------------------------------------------------------- kirish videosi
 /** Video paytida qishloq jonli turadi, lekin o'yin vaqti va voqealari to'xtab turadi. */
@@ -449,6 +515,20 @@ if (own()?.ELEVENLABS_API_KEY) prepare();
 else server().then((has) => has.ovoz && prepare());
 
 const mainMenu = new MainMenu({
+  friend: {
+    state: () => ({
+      ready: !!birga, supported: supported(), code: birga?.code ?? null, connected: !!birga?.connected,
+      names: birga?.friends().map((f) => f.name) ?? [],
+    }),
+    create: createRoom,
+    join: (text) => {
+      const code = normalize(text);
+      if (code) enterRoom(code);
+      return !!code;
+    },
+    leave: leaveRoom,
+    visit: visitFriend,
+  },
   keys: () => keyMenu.show(),
   play: () => enter(),
   video: () => film(() => { resize(); mainMenu.show(); }),
@@ -463,8 +543,9 @@ function pauseMenu() {
   keys.clear();
   ui.show("Menyu", () => [
     ui.row(life.profile ? `${life.profile.ism} ${life.profile.familiya}` : "O‘yin", `${life.day}-kun · o‘yin o‘zi ham saqlanib boradi`, "Davom etish", true, () => ui.close()),
+    ui.row("Do‘st bilan o‘ynash", birga.code ? `Xona: ${birga.code}` : "Uzoqda bo‘lsangiz ham, xona kodi bilan", "Ochish", true, () => { ui.close(); if (locked()) document.exitPointerLock(); mainMenu.show("friend"); }),
     ui.row("Saqlash", "Hozirgi holat yozib qo‘yiladi", "Saqlash", true, () => { save(); ui.toast("O‘yin saqlandi."); }),
-    ui.row("Grafika sifati", `Hozir: ${quality.name}. Qotsa “Past”ni tanlang`, "Almashtirish", true, () => { ui.toast(`Grafika: ${nextQuality()}`); ui.close(); pauseMenu(); }),
+    ui.row("Sozlamalar", "Sezgirlik, tovush, grafika, to‘liq ekran", "Ochish", true, () => { ui.close(); if (locked()) document.exitPointerLock(); mainMenu.show("tune"); }),
     ui.row("AI kalitlari", "O‘zingizning OpenRouter, OpenAI, Gemini, ElevenLabs kalitlaringiz", "Ochish", true, () => { ui.close(); keyMenu.show(); }),
     ui.row("Saqlab chiqish", "Bosh menyuga qaytasiz", "Chiqish", true, () => { stop(); mainMenu.show(); }),
   ]);
@@ -474,8 +555,8 @@ const stick = { on: false, x: 0, y: 0 }; // telefon joystigi
 const touch = touchControls($("hud"), {
   mic: voice, keys, stick,
   look: (dx, dy) => {
-    state.yaw -= dx * 0.007;
-    state.pitch = THREE.MathUtils.clamp(state.pitch + dy * 0.005, state.fp ? -0.75 : -0.1, 1.3);
+    state.yaw -= dx * 0.007 * settings.sens;
+    state.pitch = THREE.MathUtils.clamp(state.pitch + dy * 0.005 * settings.sens * (settings.invert ? -1 : 1), state.fp ? -0.75 : -0.1, 1.3);
     state.lastDrag = state.time;
   },
   zoom: (k) => { state.distance = THREE.MathUtils.clamp(state.distance * k, 2.8, 20); },
@@ -1361,6 +1442,7 @@ addEventListener("keydown", (e) => {
     else if (e.code === "KeyI") { ui.sure = false; ui.bag(); keys.clear(); return; }
     else if (e.code === "KeyH") callHorse();
     else if (e.code === "KeyM") toggleMap();
+    else if (e.code === "Enter" && birga.count) { e.preventDefault(); openFriendForm(); return; }
     else if (e.code === "KeyK") { clearTimeout(keysTimer); $("keys").hidden = !$("keys").hidden; }
     else if (e.code === "KeyC" && state.mount) riding.toggleWalk();
     else if (e.code === "KeyC") { state.sneak = !state.sneak; ui.toast(state.sneak ? "Pusib yuribsiz: kam shovqin." : "Oddiy yurish."); }
@@ -1381,10 +1463,10 @@ addEventListener("blur", () => keys.clear());
 let drag = null, unlockedAt = 0, everLocked = false, noLock = false;
 const locked = () => document.pointerLockElement === canvas;
 /** Kursor kerak bo'ladigan oyna ochiqmi. */
-const needsCursor = () => !state.playing || ui.open || chat.open || !$("bigmap").hidden;
+const needsCursor = () => !state.playing || ui.open || chat.open || !$("bigmap").hidden || !$("friend-form").hidden;
 function look(dx, dy) {
-  state.yaw -= dx * 0.006;
-  state.pitch = THREE.MathUtils.clamp(state.pitch + dy * 0.004, state.fp ? -0.75 : -0.1, 1.3);
+  state.yaw -= dx * 0.006 * settings.sens;
+  state.pitch = THREE.MathUtils.clamp(state.pitch + dy * 0.004 * settings.sens * (settings.invert ? -1 : 1), state.fp ? -0.75 : -0.1, 1.3);
   state.lastDrag = state.time;
 }
 document.addEventListener("pointerlockchange", () => {
@@ -1769,6 +1851,18 @@ function drawChart() {
   return c;
 }
 
+function dot(ctx, x, z, r) {
+  ctx.save();
+  ctx.fillStyle = "#3ddc6a";
+  ctx.strokeStyle = "#16181a";
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.arc(x, z, r, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+  ctx.restore();
+}
+
 function marker(ctx, x, z, turn, scale) {
   ctx.save();
   ctx.translate(x, z);
@@ -1819,6 +1913,12 @@ function toggleMap() {
   }
   const goal = questHud.goal;
   if (goal) target(bigCtx, (WORLD + goal.x) * k, (WORLD + goal.z) * k, 14);
+  for (const f of birga.friends()) {
+    const x = (WORLD + f.x) * k, z = (WORLD + f.z) * k;
+    dot(bigCtx, x, z, 8);
+    bigCtx.strokeText(f.name, x, z - 13);
+    bigCtx.fillText(f.name, x, z - 13);
+  }
   marker(bigCtx, (WORLD + who.position.x) * k, (WORLD + who.position.z) * k, who.rotation.y, 1.4);
 }
 
@@ -1864,6 +1964,11 @@ function hud() {
     mapCtx.beginPath();
     mapCtx.arc(edge(plot.x - x), edge(plot.z - z), 6, 0, 7);
     mapCtx.fill();
+  }
+  // do'st (yashil nuqta): uzoqda bo'lsa xaritaning chetida
+  for (const f of birga.friends()) {
+    const edge = (d) => THREE.MathUtils.clamp(size / 2 + d * k, 8, size - 8);
+    dot(mapCtx, edge(f.x - x), edge(f.z - z), 5);
   }
   marker(mapCtx, size / 2, size / 2, who.rotation.y, 1);
 }
@@ -2011,15 +2116,29 @@ try {
       dance: () => { state.dance = { time: 0, yaw: hero.root.rotation.y }; ui.toast("Kuyga mos o‘ynayapsiz. To‘xtash: yuring.", 4); },
     },
   });
-  birga = new Birga(scene, models.qishloqi, () => {
-    const p = state.mount ? player().position : hero.root.position, action = state.action;
+  birga = new Birga(scene, models, () => {
+    const p = player().position, action = state.action;
     return {
-      name: life.profile?.ism, x: p.x, y: p.y, z: p.z, r: (state.mount ? player() : hero.root).rotation.y,
-      v: state.mount ? 0 : state.heroSpeed, a: action ? action.kind : state.dance ? "raqs" : "",
+      name: life.profile?.ism, x: p.x, y: p.y, z: p.z, r: player().rotation.y,
+      v: state.mount ? Math.abs(riding.speed) : state.heroSpeed, a: action ? action.kind : state.dance ? "raqs" : "",
       t: action ? Math.min(1, action.t / action.dur) : state.dance ? (sounds.beat() / 16) % 1 : 0,
-      s: state.faint || state.sleeping ? "lie" : state.pose?.type ?? "",
+      s: state.mount ? "ot" : state.faint || state.sleeping ? "lie" : state.pose?.type ?? "",
     };
-  }, { toast: (text, s) => ui.toast(text, s), hurt });
+  }, {
+    toast: (text, s) => ui.toast(text, s), hurt,
+    said: (body, text) => bubbles.say(body, text, 6),
+    changed: () => {
+      $("friend-open").hidden = !birga.count;
+      if (!birga.count) closeFriendForm();
+      mainMenu.refresh();
+    },
+  });
+  // havoladan (?xona=...) yoki sahifa yangilanishidan oldingi xona
+  const room = normalize(new URLSearchParams(location.search).get("xona") ?? sessionStorage.getItem("oyin-xona"));
+  if (room && supported()) {
+    enterRoom(room);
+    if (new URLSearchParams(location.search).has("xona")) mainMenu.show("friend");
+  }
   chat = new Chat(social, {
     opened: (who) => {
       keys.clear();

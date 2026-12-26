@@ -39,6 +39,9 @@ const folder = (dir, kinds) => readdirSync(join(root, dir)).filter((n) => kinds.
 const files = [
   ...modules("src/main.js"),
   "style.css",
+  "manifest.webmanifest",
+  "sw.js",
+  ...folder("icons", /\.png$/),
   ...folder("models/glb", /\.glb$/),
   ...folder("models/textures", /\.jpg$/),
   ...folder("sounds", /\.(ogg|mp3|json|txt)$/),

@@ -4,7 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Ota Hovli</title>
-<link rel="icon" href="data:,">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#2e3e68">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Ota Hovli">
 <link rel="stylesheet" href="style.css">
 <script type="importmap">
 { "imports": { "three": "./node_modules/three/build/three.module.js", "three/addons/": "./node_modules/three/examples/jsm/", "jolt": "./node_modules/jolt-physics/dist/jolt-physics.wasm-compat.js" } }
@@ -52,6 +59,7 @@
     <li><kbd>R</kbd> urug‘ turi, <kbd>Q</kbd> ovqatlanish</li>
     <li><kbd>X</kbd> o‘tirish, <kbd>Z</kbd> yotish</li>
     <li><kbd>T</kbd> gaplashish yoki eshik taqillatish</li>
+    <li><kbd>Enter</kbd> xonadagi do‘stga yozish</li>
     <li><kbd>B</kbd> mikrofon: ovoz bilan gaplashish</li>
     <li>Buyruq: <kbd>T</kbd> yoki <kbd>B</kbd>: “bozorga yo‘l ko‘rsating”</li>
     <li><kbd>G</kbd> urish: qo‘l yoki qo‘ldagi asbob bilan (odamlar javob qaytaradi)</li>
@@ -76,6 +84,8 @@
   </dl>
   <div id="hotbar" role="toolbar" aria-label="Asboblar"></div>
   <p id="prompt" hidden></p>
+  <button id="friend-open" type="button" hidden>Do‘stga yozish</button>
+  <form id="friend-form" hidden><input id="friend-input" type="text" maxlength="160" autocomplete="off" placeholder="Do‘stga xabar (Enter)" aria-label="Do‘stga xabar"><button type="submit">Yuborish</button></form>
   <p id="toast" role="status" hidden></p>
   <div id="fade"></div>
   <p id="mic-state" role="status" hidden></p>

@@ -5,6 +5,7 @@ import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.j
 import { clone } from "three/addons/utils/SkeletonUtils.js";
 import { Hero, swing } from "./actors.js";
 import { LINES, prepare } from "./kinoovoz.js";
+import { settings } from "./sozlama.js";
 import { FURNITURE, height } from "./layout.js";
 import { paint } from "./material.js";
 import { clay } from "./world.js";
@@ -350,7 +351,7 @@ export function playIntro(stage, done) {
     if (!buffer || over || index !== i) return;
     const source = sounds.ctx.createBufferSource(), level = sounds.ctx.createGain();
     source.buffer = buffer;
-    level.gain.value = 1.5;
+    level.gain.value = 1.5 * settings.voice;
     source.connect(level).connect(sounds.out);
     source.start(sounds.ctx.currentTime + 0.35);
     voice = source;

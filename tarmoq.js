@@ -13,7 +13,7 @@ const clean = (id, d) => ({
   id,
   name: word(d.name, 24) || "Mehmon",
   x: num(d.x, -1000, 1000), y: num(d.y, -50, 200), z: num(d.z, -1000, 1000),
-  r: num(d.r, -100, 100), v: num(d.v, 0, 12), t: num(d.t, 0, 1),
+  r: num(d.r, -100, 100), v: num(d.v, 0, 20), t: num(d.t, 0, 1),
   a: word(d.a, 12), s: word(d.s, 8),
 });
 
