@@ -23,7 +23,7 @@ function rig(model, shade, cull = false) {
   model.updateMatrixWorld(true);
   model.traverse((node) => {
     if (node.isMesh) {
-      node.material = material;
+      if (!node.userData.keep) node.material = material; // jangchilarning o'z teksturali materiali qoladi
       node.castShadow = true;
       node.receiveShadow = true;
       // kadrdan tashqaridagi personajlar chizilmaydi (suyak harakati uchun keng zaxira bilan)
@@ -113,7 +113,7 @@ export class Hero {
     this.fromTilt = this.model.rotation.x;
     this.was = was;
     // o'tirib-turish sekinroq, zarba va boshqa ish harakatlari deyarli darhol
-    this.fadeTime = was === "sit" || mode === "sit" ? 0.55 : mode === "musht" || mode === "tepki" || mode === "zarba" || mode === "tipir" ? 0.08 : 0.22;
+    this.fadeTime = was === "sit" || mode === "sit" ? 0.55 : mode === "musht" || mode === "tepki" || mode === "zarba" || mode === "tipir" || mode === "chopish" ? 0.08 : 0.22;
     this.since = performance.now();
   }
 
@@ -361,6 +361,25 @@ export class Hero {
       a.upperarmL = [-0.7, 0, 0.2];
       a.forearmL = [-1.7, -0.3];
       legs(0.5);
+    } else if (kind === "chopish") {
+      // qilich: o'ng qo'l yelka orqasiga ko'tariladi, keyin qiya chopib tushadi; chap qo'ldagi qalqon oldinda
+      const back = ease(0, 0.4) - ease(0.4, 0.6), out = ease(0.4, 0.6) - ease(0.74, 1);
+      a.spine = [0.05 + out * 0.28, back * 0.45 - out * 0.55];
+      a.chest = [0, back * 0.25 - out * 0.3];
+      a.head = [0, -back * 0.3 + out * 0.3];
+      a.upperarmR = [-0.4 - back * 2.1 - out * 1.0, 0, -0.25 - back * 0.4 + out * 0.45];
+      a.forearmR = [-0.8 - back * 0.9 + out * 0.6];
+      a.upperarmL = [-0.75, 0, 0.18];
+      a.forearmL = [-1.25, -0.4];
+      legs(0.7);
+    } else if (kind === "qalqon") {
+      // himoya turishi: qalqon ko'krak oldida, qilich tayyor
+      a.spine = [0.14, -0.12];
+      a.upperarmL = [-1.15, -0.25, 0.1];
+      a.forearmL = [-1.25, -0.6];
+      a.upperarmR = [-0.35, 0, -0.25];
+      a.forearmR = [-1.0];
+      legs(0.55);
     } else if (kind === "hayrat") {
       // og'zi ochilib qolgan: qo'llari yuzida, sal orqaga tislangan
       a.spine = [-0.1];

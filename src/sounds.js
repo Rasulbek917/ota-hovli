@@ -198,6 +198,9 @@ export const BANK = {
     pitch: curve([[0, 150 * k], [0.5, 290 * k], [0.85, 210 * k]]), noise: 0.15, rough: [19, 0.7], formants: [[1100, 14, 1], [2350, 18, 0.6]], env: (t) => fade(t, 0.85, 0.1, 0.3),
   })],
   musht: [0.35, (o, k) => { burst(o, 0, 0.12, 320 * k, "low", 1.8); ping(o, 0, 0.16, 140 * k, 70 * k, 1.2, 9); burst(o, 0, 0.04, 1900 * k, "band", 0.5, 1.5); }],
+  // qilich: po'latning jarangi; qalqon: yog'och va temir gardishning to'mtoq zarbi
+  qilich: [0.7, (o, k) => { burst(o, 0, 0.05, 5200 * k, "high", 1.1); ping(o, 0, 0.55, 2400 * k, 2350 * k, 0.5, 9); ping(o, 0.006, 0.4, 3650 * k, 3600 * k, 0.32, 10); ping(o, 0, 0.3, 1270 * k, 1240 * k, 0.3, 8); }],
+  qalqon: [0.45, (o, k) => { burst(o, 0, 0.1, 500 * k, "low", 1.8); ping(o, 0, 0.18, 210 * k, 130 * k, 1.1, 8); ping(o, 0.004, 0.25, 1850 * k, 1800 * k, 0.18, 9); }],
   yog_och: [0.5, (o, k) => { ping(o, 0, 0.2, 320 * k, 250 * k, 1, 8); ping(o, 0.09, 0.2, 410 * k, 330 * k, 0.7, 8); burst(o, 0, 0.08, 1500, "band", 0.6, 2); }],
   olov: [3, (o) => {
     burst(o, 0, 3, 500, "low", 0.1);

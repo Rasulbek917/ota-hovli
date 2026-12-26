@@ -371,3 +371,17 @@ body.cine #scene { position: fixed; inset: 0; }
 #vahima em { font-style: normal; }
 #vahima progress { width: 100%; height: 7px; accent-color: #ffb03a; }
 #vahima .shubha progress { accent-color: #ff5b45; }
+
+/* qo'shin buyruqlari */
+#army { position: absolute; left: 50%; translate: -50% 0; top: 106px; display: flex; gap: 6px; align-items: center; pointer-events: auto; z-index: 3; }
+#army[hidden] { display: none; }
+#army span { font: 700 .78rem/1 inherit; color: #fff; background: rgb(22 24 26 / .72); padding: 9px 10px; border-radius: 8px; white-space: nowrap; }
+#army button { font: 650 .8rem/1 inherit; color: #fff; background: rgb(22 24 26 / .66); border: 1px solid #ffffff55; border-radius: 8px; padding: 8px 12px; cursor: pointer; touch-action: manipulation; }
+#army button.on { background: var(--paper); color: var(--ink); border-color: var(--ink); }
+#army kbd { margin-left: 6px; font: 600 .66rem/1 inherit; opacity: .6; }
+.touch #army { top: 46px; left: 50%; gap: 4px; }
+.touch #army button { padding: 9px 9px; font-size: .7rem; }
+.touch #army span { font-size: .68rem; padding: 8px 7px; }
+.touch #army kbd { display: none; }
+.touch #hud:has(#army:not([hidden])) #toast { top: 88px; }
+#hud:has(#panel:not([hidden])) #army, #hud:has(#bigmap:not([hidden])) #army, #hud:has(#chat:not([hidden])) #army, .touch #hud:has(#more:not([hidden])) #army { display: none; }

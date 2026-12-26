@@ -1,0 +1,10 @@
+Jangchi modellari (glb/j_*.glb) models/src/build_jangchi.py bilan yig‘ilgan (2026-12-26).
+
+Kiyim va teri rasmlari: MakeHuman hamjamiyatining CC0 to‘plamlari (suits02, skins02).
+https://files.makehumancommunity.org/asset_packs/
+Barchasi CC0 (to‘plam katalogi bo‘yicha):
+RehmanPolanski - viking kamzuli, shimi, etigi
+Donitz - rohib xalati va boshlig‘i
+jartur69, Mindfront, OnlyTheGhosts, MargaretToigo (toigo) - teri rasmlari
+
+Dubulg‘a, qalqon, qilich, sovut to‘ri, salla, chopon va soqol - o‘yinning o‘zida yasalgan.

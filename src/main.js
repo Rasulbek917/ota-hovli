@@ -7,6 +7,7 @@ import { NightThieves } from "./tungi.js";
 import { Court } from "./yigin.js";
 import { Jarchi } from "./jarchi.js";
 import { Hamroh } from "./hamroh.js";
+import { Army } from "./jang.js";
 import { carveDoors, Doors } from "./doors.js";
 import { cutPanes, Windows } from "./derazalar.js";
 import { Riding } from "./riding.js";
@@ -178,7 +179,7 @@ function load() {
     return null;
   }
 }
-let canal, cargo, story, mowers, poverty, windows, suv, weather, thieves;
+let canal, cargo, story, mowers, poverty, windows, suv, weather, thieves, army;
 const wade = { water: null, sink: 0, walked: 0, still: 0, x: 0, z: 0 };
 const saved = load();
 const life = { ...newLife(), ...saved?.life };
@@ -957,6 +958,15 @@ function faceTarget() {
 /** G yoki chap tugma: urish - qo'l, oyoq yoki qo'ldagi asbob bilan. Urilgan odam javob qaytaradi va buni eslab qoladi. */
 function punch() {
   if (state.mount || state.action || state.pose || riding.busy || state.sleeping || state.faint || raid.carrying) return;
+  // jangda: oldingizdagi o'g'riga qilich uriladi
+  const bandit = army.foe(hero.root.position, hero.root.rotation.y) ?? army.foe(hero.root.position, state.yaw);
+  if (bandit || army.armed) {
+    if (bandit) hero.root.rotation.y = Math.atan2(bandit.body.root.position.x - hero.root.position.x, bandit.body.root.position.z - hero.root.position.z);
+    return perform("chopish", 0.7, () => {
+      life.energy = Math.max(0, life.energy - 2);
+      if (bandit) army.strike(bandit);
+    });
+  }
   const weapon = STRIKE.has(life.tool) ? life.tool : null;
   faceTarget();
   const friend = birga.target(hero.root.position, hero.root.rotation.y); // birga o'ynayotgan odam
@@ -1008,6 +1018,7 @@ function knockout(cause = "fight") {
   chat.close();
   ui.close();
   ui.toast("Ko‘z oldingiz qorong‘ilashdi… hushingizdan ketdingiz.", 5);
+  if (cause === "fight") army?.playerDown();
   const note = cause === "hunger" ? "yigit ochlik va chanqoqdan hushidan ketdi" : cause === "posbon" ? "posbon o‘g‘rilik qilgan yigitni urib yiqitdi" : "begona yigit janjalda kaltak yeb hushidan ketdi";
   crowd.start(walker.pos, null, note, () => { if (state.faint) state.faint.rise = true; });
 }
@@ -1212,7 +1223,7 @@ function nearby() {
   const at = hero.root.position;
   const purse = lootPrompt(at);
   if (purse) return purse;
-  const robber = night.prompt(at) ?? hamroh.prompt(at) ?? thieves.prompt(at);
+  const robber = night.prompt(at) ?? hamroh.prompt(at) ?? thieves.prompt(at) ?? army.prompt(at);
   if (robber) return robber;
   const plot = raid.nearby(at);
   if (plot) return plot;
@@ -1437,6 +1448,7 @@ addEventListener("keydown", (e) => {
     else if (e.code === "KeyF") { const purse = lootPrompt(hero.root.position); if (purse) purse[1](); else useTool(); }
     else if (e.code === "KeyT") { e.preventDefault(); keys.clear(); talkTo(); return; }
     else if (e.code === "KeyG") punch();
+    else if (army.key(e.code)) e.preventDefault();
     else if (e.code === "KeyB") { e.preventDefault(); keys.clear(); voice(); return; }
     else if (e.code === "KeyR") nextSeed();
     else if (e.code === "KeyQ") eatSomething();
@@ -1684,6 +1696,7 @@ function step(dt, draw = true) {
   court.update(dt, player().position);
   jarchi.update(dt, player().position);
   hamroh.update(dt, player().position);
+  army.update(dt);
   wild.update(dt, player().position, hour);
   wood.update(dt, player().position);
   hunt.update(dt, player().position);
@@ -1923,6 +1936,7 @@ function toggleMap() {
     bigCtx.strokeText(f.name, x, z - 13);
     bigCtx.fillText(f.name, x, z - 13);
   }
+  army.mark(bigCtx, (ax, az) => [(WORLD + ax) * k, (WORLD + az) * k], 10);
   marker(bigCtx, (WORLD + who.position.x) * k, (WORLD + who.position.z) * k, who.rotation.y, 1.4);
 }
 
@@ -1969,6 +1983,10 @@ function hud() {
     mapCtx.arc(edge(plot.x - x), edge(plot.z - z), 6, 0, 7);
     mapCtx.fill();
   }
+  {
+    const edge = (d) => THREE.MathUtils.clamp(size / 2 + d * k, 10, size - 10);
+    army.mark(mapCtx, (ax, az) => [edge(ax - x), edge(az - z)], 6);
+  }
   // do'st (yashil nuqta): uzoqda bo'lsa xaritaning chetida
   for (const f of birga.friends()) {
     const edge = (d) => THREE.MathUtils.clamp(size / 2 + d * k, 8, size - 8);
@@ -1981,7 +1999,7 @@ function hud() {
 window.__game = {
   state, keys, renderer, scene, camera, map, life, farm, ui,
   quality: () => nextQuality(),
-  get actors() { return { lod, weather, hero, stable, herd, people, world, physics, walker, rider, farmView, riding, doors, social, chat, work, homes, law, crowd, events, bazaar, usta, bubbles, sounds, mic, wild, wood, hunt, savdo, avlod, windows, suv, canal, wade, thieves, birga, raid, night, court, jarchi, hamroh, panic }; },
+  get actors() { return { lod, weather, hero, stable, herd, people, world, physics, walker, rider, farmView, riding, doors, social, chat, work, homes, law, crowd, events, bazaar, usta, bubbles, sounds, mic, wild, wood, hunt, savdo, avlod, windows, suv, canal, wade, thieves, birga, raid, night, court, jarchi, hamroh, panic, army }; },
   run(seconds) { for (let t = 0; t < seconds; t += 1 / 60) step(1 / 60, false); renderer.render(scene, camera); hud(); },
   /** Qahramonni (yoki otni) berilgan joyga kochiradi. */
   go(x, z, yaw = state.yaw) {
@@ -2253,6 +2271,16 @@ try {
     hooks: { toast: (text, s) => ui.toast(text, s), changed: () => save(), yaw: () => state.yaw, horse: callHorse, closed: () => homes.closed() },
   });
   hamroh.panic = panic;
+  army = new Army({
+    scene, work, life, physics, ui, hero,
+    hooks: {
+      toast: (text, s) => ui.toast(text, s), changed: () => save(), hurt, honor: civic,
+      say: (body, text) => bubbles.say(body, text), player: () => player(),
+      down: () => !!(state.faint || state.sleeping), mounted: () => !!state.mount, indoors: () => !!state.room,
+      dry: (x, z) => !inWater(x, z, 1),
+      sound: (kind, at, reach) => sounds.playAt(kind, at, player().position, state.yaw, reach ?? 30),
+    },
+  });
   people.alarmed = () => panic.active || panic.fighting;
   weather = new Weather({
     scene, map, life, trees: world.trees,

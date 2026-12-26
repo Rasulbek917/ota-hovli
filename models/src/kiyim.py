@@ -81,20 +81,25 @@ class Form:
             moves["thigh" + bone] = _move(hip, knee, top, flip(KNEE))
             moves["shin" + bone] = moves["foot" + bone] = _move(knee, ankle, flip(KNEE), flip(ANKLE))
 
-        self.points = []
-        for i, p in enumerate(body.points):
-            q = remap(p, 1.0 - arm[i])
-            total, out = 0.0, Vector()
-            for bone, w in self.weights[i].items():
-                move = moves.get(bone)
-                out += (move(p if bone.startswith(("upperarm", "forearm", "hand")) else q) if move else q) * w
-                total += w
-            self.points.append(out / total if total else q)
+        self._remap, self._moves = remap, moves
+        self.points = [self.pose(p, self.weights[i], arm[i]) for i, p in enumerate(body.points)]
 
         faces = [f for g, f in body.faces if g == "body"]
         self.skin = BVHTree.FromPolygons(self.points, faces)
         # etak uchun: qo'lsiz gavda va oyoqlar
         self.trunk = BVHTree.FromPolygons(self.points, [f for f in faces if max(arm[i] for i in f) < 0.35])
+
+    def pose(self, p, weights, arm=None):
+        """Tinch turishdagi nuqtani o'yin turishiga o'tkazadi. weights: {suyak: og'irlik}."""
+        if arm is None:
+            arm = sum(v for b, v in weights.items() if b.startswith(("upperarm", "forearm", "hand"))) / max(1e-6, sum(weights.values()))
+        q = self._remap(p, 1.0 - arm)
+        total, out = 0.0, Vector()
+        for bone, w in weights.items():
+            move = self._moves.get(bone)
+            out += (move(p if bone.startswith(("upperarm", "forearm", "hand")) else q) if move else q) * w
+            total += w
+        return out / total if total else q
 
     def share(self, i, *names):
         w = self.weights[i]
